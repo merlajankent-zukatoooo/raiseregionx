@@ -10,10 +10,19 @@
     chat: ['Chat', 'messages-square'],
   };
   const tools = document.querySelector('#tools');
-  const nav = document.querySelector('nav');
+  const nav = document.querySelector('.site-header nav');
   nav.innerHTML = Object.entries(pages)
     .map(([key, [label, name]]) => `<a href="#${key}">${icon(name, 19)}${label}</a>`)
     .join('');
+  const drawer=document.querySelector('#mobile-nav-dialog'), drawerToggle=document.querySelector('#mobile-menu'), drawerLinks=drawer.querySelector('.drawer-links');
+  drawerLinks.innerHTML=Object.entries(pages).map(([key,[label,name]])=>`<a href="#${key}">${icon(name,21)}<span>${label}</span>${icon('chevron-right',16)}</a>`).join('');
+  function closeDrawer(){if(drawer.open)drawer.close()}
+  drawerToggle.onclick=()=>{if(!drawer.open){drawer.showModal();drawerToggle.setAttribute('aria-expanded','true')}};
+  drawer.querySelector('[data-close-drawer]').onclick=closeDrawer;
+  drawer.addEventListener('close',()=>drawerToggle.setAttribute('aria-expanded','false'));
+  drawer.addEventListener('click',e=>{if(e.target===drawer){const b=drawer.getBoundingClientRect();if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)closeDrawer()}else if(e.target.closest('a[href^="#"]'))closeDrawer()});
+  window.matchMedia('(min-width: 901px)').addEventListener('change',e=>{if(e.matches)closeDrawer()});
+  document.addEventListener('keydown',e=>{if(e.key!=='/'||e.ctrlKey||e.altKey||e.metaKey||e.shiftKey||document.querySelector('dialog[open]')||e.target.closest?.('input,textarea,select,button,[contenteditable]:not([contenteditable=false])'))return;const search=R.main.querySelector('input[type=search]');if(search){e.preventDefault();search.focus()}});
   let previousPage;
   R.go = (page) => {
     location.hash = page;
@@ -27,6 +36,8 @@
       if (a.hash === '#' + section) a.setAttribute('aria-current', 'page');
       else a.removeAttribute('aria-current');
     }
+    for(const a of drawerLinks.children){if(a.hash==='#'+section)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')}
+    closeDrawer();
     drawTools();
     R.views[page]();
     if (previousPage !== page) {
@@ -420,6 +431,16 @@
       .querySelectorAll('.agenda-row')
       .forEach((btn, i) => (btn.onclick = () => R.eventDetail(week[i])));
   };
+  const contexts={
+    home:['Consortium overview','Announcements, upcoming activities and regional coordination.'],
+    activities:['Planning & travel','Track regional activities, schedules and travel across focal units.'],
+    communications:['Correspondence register','Monitor incoming and outgoing communications, scanned copies and follow-ups.'],
+    chat:['Team communication','Find conversations and coordinate with project focal persons.']
+  };
+  for(const [page,[title,description]] of Object.entries(contexts)){
+    const view=R.views[page];
+    R.views[page]=(...args)=>{const result=view(...args);R.main.insertAdjacentHTML('afterbegin',`<aside class="module-banner" aria-label="${esc(pages[page][0])} workspace context"><span class="module-symbol">${icon(pages[page][1],23)}</span><div><span class="module-kicker">RAISE Region X · ${esc(pages[page][0])}</span><strong>${esc(title)}</strong><p>${esc(description)}</p></div><a href="#requests" class="btn">Data workspace ${icon('chevron-right',15)}</a></aside>`);return result};
+  }
   R.save();
   R.render();
 })();
