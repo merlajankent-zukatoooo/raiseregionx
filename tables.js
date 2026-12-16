@@ -87,7 +87,7 @@
 
   const { esc, icon, format } = R;
   const teams = R.users.filter((u) => u.id !== 'admin');
-  const userName = (id) => R.users.find((u) => u.id === id)?.name;
+  const userName = (id) => R.projectName(id);
   const day = (n) => R.dateKey(R.addDays(R.today, n));
   const time = (date, clock) =>
     new Date(date + 'T' + clock).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
@@ -320,7 +320,7 @@
               <input name="query" type="search" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="reg-results" aria-label="Search ${title}" placeholder="Search ${title.toLowerCase()}…">
               <div id="reg-results" class="reg-suggestions panel" role="listbox" aria-label="Matching records" hidden></div>
             </div>
-            <select name="project" aria-label="Filter by project"><option value="">All projects</option>${options(owners)}</select>
+            <select name="project" aria-label="Filter by project"><option value="">All projects</option>${isRequest ? R.projectOptions() : options(owners)}</select>
             <select name="status" aria-label="Filter by status"><option value="">All statuses</option>${choices(statusesList)}</select>
             ${
               isRequest
@@ -677,7 +677,7 @@
           to: direction === 'Outgoing' ? '' : 'RAISE Region X',
         };
         const formFields = [
-          ['owner', 'Focal Person'],
+          ['owner', isRequest ? 'Focal unit / project' : 'Focal Person'],
           ['status', 'Status'],
           ...columns.filter(([f]) => !['id', 'scan', 'owner'].includes(f)),
         ];
@@ -692,7 +692,7 @@
                 ? owners
                 : (field === 'direction' ? directions : statuses).map((s) => [s, s]);
             return `<label>${label}<select name="${field}" ${field === 'owner' && !R.isAdmin() ? 'disabled' : ''}>
-              ${options(choices, obj[field])}</select></label>`;
+              ${isRequest && field === 'owner' ? R.projectOptions(obj[field], id => !R.canAssignDataProject(id)) : options(choices, obj[field])}</select>${isRequest && field === 'owner' && R.drive?.connected && !R.drive.groupedProjects ? '<small>CMI editing requires the updated shared register. Disconnect to use local CMI requests.</small>' : ''}</label>`;
           }
           const optional = [
             'description',
@@ -762,7 +762,7 @@
           }
           if (
             !form.reportValidity() ||
-            !teams.some((u) => u.id === data.owner) ||
+            !(isRequest ? R.canAssignDataProject(data.owner) : teams.some((u) => u.id === data.owner)) ||
             !R.canEdit(data.owner) ||
             (isRequest && (!data.due || data.due < data.date || !canView(data))) ||
             !statuses.includes(data.status) ||
