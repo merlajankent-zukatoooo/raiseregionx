@@ -20,7 +20,7 @@
   let error = '';
   let pending = '';
   function validRows(records) {
-    const projects = R.users.slice(1).map((u) => u.id);
+    const projects = R.dataProjects.map((u) => u.id);
     return (
       Array.isArray(records) &&
       records.every(
@@ -126,7 +126,7 @@
       try {
         const result = await exchange(connection, 'read');
         if (cancelled || !dialog.open || !form.isConnected || account !== R.user) return;
-        session = { ...connection, nextId: result.nextId, version: result.version, local: rows.slice() };
+        session = { ...connection, nextId: result.nextId, version: result.version, groupedProjects: result.groupedProjects === true, local: rows.slice() };
         access.value = '';
         R.close();
         replaceRows(result.rows);
@@ -168,6 +168,7 @@
       if (session !== active) return;
       session.version = result.version;
       session.nextId = result.nextId;
+      session.groupedProjects = result.groupedProjects === true;
       const message = action === 'write' ? pending : 'Shared register refreshed';
       pending = '';
       replaceRows(result.rows);
@@ -228,6 +229,7 @@
     get nextId() {
       return session?.nextId;
     },
+    get groupedProjects() { return session?.groupedProjects === true; },
     get connected() {
       return !!session;
     },
