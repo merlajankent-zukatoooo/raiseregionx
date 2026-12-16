@@ -405,6 +405,7 @@
       grid.querySelectorAll('[data-training-project]').forEach(b=>b.onclick=()=>{s.project=s.project===b.dataset.trainingProject?'':b.dataset.trainingProject;project.value=s.project;draw();focus(`[data-training-project="${b.dataset.trainingProject}"]`)});
       const pills=main.querySelector('.training-types');pills.innerHTML=[['','All Activities'],...types.map(t=>[t,t])].map(([t,label])=>`<button class="category-pill" data-training-type="${t}" aria-pressed="${s.type===t}">${label} <span>${scoped.filter(r=>!t||r.type===t).length}</span></button>`).join('');pills.querySelectorAll('button').forEach(b=>b.onclick=()=>{s.type=b.dataset.trainingType;draw();focus(`[data-training-type="${s.type}"]`)});
       main.querySelector('#training-summary').textContent=`Showing ${filtered.length} of ${rows.length} records`;
+      const tabCount=main.querySelector('.training-tab-count');if(tabCount)tabCount.textContent=String(rows.length);
       const active=main.querySelector('.training-active');active.innerHTML=[['project',s.project?titleFor(s.project):''],['type',s.type],['q',s.q.trim()]].filter(([,v])=>v).map(([k,v])=>`<button class="training-chip" data-clear-training="${k}" aria-label="Clear ${k} filter">${esc(v)} ×</button>`).join('');active.querySelectorAll('button').forEach(b=>b.onclick=()=>{s[b.dataset.clearTraining]='';search.value=s.q;project.value=s.project;draw();search.focus()});
       main.querySelector('#training-clear').hidden=!s.project&&!s.type&&!s.q.trim();
       main.querySelector('#training-undo').hidden=!undo||!canManage(undo.project);
