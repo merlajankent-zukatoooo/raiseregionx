@@ -2,6 +2,12 @@
 
 The register uses a Google Sheet in [the designated Drive folder](https://drive.google.com/drive/folders/1AqcqVqkVDENY8TAihe4WNWZPX1x1p9b6). The website works with local demo records until a Google account with permission to create files there completes setup. The other sections continue to use browser storage.
 
+## Upgrade an existing register for deadlines and submissions
+
+Replace the existing script with the current [Code.gs](./Code.gs). In **Deploy → Manage deployments**, edit the existing web app, select **New version** and click **Deploy**. Archive any older deployments that still serve the old code. The existing web app URL and keys can stay the same. The first authenticated connection adds deadline and submission columns without assigning dates to existing rows. Edit each legacy request to set its deadline.
+
+Keep direct spreadsheet and folder access restricted to trusted administrators. The application cannot revoke access to information already copied, to the spreadsheet itself, or to documents shared directly through Google Drive.
+
 ## One-time setup for the folder owner
 
 1. Check who can access the folder. Keep **General access** set to **Restricted** and limit editors to trusted administrators. People with folder access can inherit access to the sheet. A sheet editor can bypass the website's controls.
@@ -20,8 +26,8 @@ The register uses a Google Sheet in [the designated Drive folder](https://drive.
 
 ## Connect and verify
 
-1. Sign in on the [Data Requests page](https://merlajankent-zukatoooo.github.io/raiseregionx/#requests). Select **Connect Google Drive** and enter the deployment URL and your 64-character key. Use only the URL supplied by the folder owner. The public demo password alone cannot open this register.
-2. Check that **Shared register** appears. All connected accounts can read the register. Create one non-sensitive test request and verify it appears in the Google Sheet. Select **Refresh** from another connected browser to check the shared result.
+1. Sign in on the [Data page](https://merlajankent-zukatoooo.github.io/raiseregionx/#requests). Select **Connect Google Drive** and enter the deployment URL and your 64-character key. Use only the URL supplied by the folder owner. The public demo password alone cannot open this register.
+2. Check that **Shared register** appears. Through the end of the due date in Philippine time, all connected accounts can read a request. Afterwards only the requesting focal account can access it and its associated submissions through the app. Create one non-sensitive test request and verify it appears in the Google Sheet. Select **Refresh** from another connected browser to check the shared result.
 3. While connected, edits save to the sheet automatically. **Refresh** fetches other users' edits. If the sheet changed before your save, the website blocks the overwrite. Copy any changes you need to keep before choosing **Reload**, then reapply them. If a save was interrupted, check the sheet before trying again.
 4. **Disconnect**, sign out, switch accounts or reload the browser to return to the local demo. Shared rows and keys are held in page memory only. Demo records are never bulk uploaded.
 

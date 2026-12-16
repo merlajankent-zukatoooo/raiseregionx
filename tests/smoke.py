@@ -22,9 +22,34 @@ def check_register(page, press, section):
     def row_ids():
         return set(rows.evaluate_all("rows => rows.map(row => Number(row.dataset.id))"))
 
-    original = row_ids()
-    assert len(original) >= 6
+    first = set(range(1, 7))
+    second = set(range(9, 15)) if section == "requests" else {7, 8}
+    original = first | second
+    expect(rows).to_have_count(6)
+    assert row_ids() == first
     assert find(".reg-scroll").evaluate("el => el.scrollWidth <= el.clientWidth")
+    previous = '[aria-label="Previous page"]'
+    next_page = '[aria-label="Next page"]'
+    expect(find(previous)).to_be_disabled()
+    press(next_page)
+    assert row_ids() == second
+    expect(find(next_page)).to_be_disabled()
+    press(previous)
+    assert row_ids() == first
+    if section == "requests":
+        expect(find(".data-tabs a")).to_have_count(3)
+        for route in ["requests", "submissions", "bank"]:
+            expect(find(f'.data-tabs a[href="#{route}"]')).to_be_visible()
+        expect(find(".col-due").first).to_be_visible()
+        expect(find(".col-due").first).to_contain_text("Mar 7")
+    else:
+        for selector, value in [
+            (".col-activity", "Mar 14"),
+            (".col-confirm", "Mar 12"),
+            (".reg-remarks", "Awaiting speaker list"),
+        ]:
+            expect(find(selector).first).to_be_visible()
+            expect(find(selector).first).to_contain_text(value)
 
     # Demo rows are dated one day apart. March 1 falls on a Sunday.
     period.select_option("date")
@@ -35,13 +60,17 @@ def check_register(page, press, section):
     assert row_ids() == {1, 2, 3}
     period.select_option("month")
     start.fill("2026-02")
-    assert row_ids() == original - {1, 2, 3, 4}
+    february = row_ids()
+    if section == "requests":
+        press(next_page)
+        february |= row_ids()
+    assert february == original - {1, 2, 3, 4}
     start.fill("2026-03")
     assert row_ids() == {1, 2, 3, 4}
     find(".reg-filters [name=project]").select_option("iptbm")
     assert row_ids() == {1}
     press(".reg-reset")
-    assert row_ids() == original
+    assert row_ids() == first
     period.select_option("range")
     start.fill("2026-03-02")
     find(".reg-filters [name=end]").fill("2026-03-03")
@@ -70,13 +99,14 @@ def check_register(page, press, section):
         press('[data-kpi="completed"]')
         assert row_ids() == {6, 7, 8}
         press(".reg-reset")
-        assert row_ids() == original
+        assert row_ids() == first
 
 
 def check_calendar(page, press, mobile):
     find = page.locator
     project = find(".act-filters [name=project]")
-    date = find(".act-filters [name=date]")
+    start = find(".act-filters [name=from]")
+    end = find(".act-filters [name=to]")
     events = find(".act-side .act-event")
     day = '[data-day="2026-03-03"]'
     title = "Patent mapping workshop"
@@ -92,16 +122,26 @@ def check_calendar(page, press, mobile):
     press(day)
     expect(find(day)).to_have_attribute("aria-pressed", "true")
     expect(find(".act-month .act-event")).to_contain_text(title)
-    expect(date).to_have_value("2026-03-03")
+    expect(start).to_have_value("2026-03-02")
+    expect(end).to_have_value("2026-03-08")
     press('[data-period="day"]')
+    expect(start).to_have_value("2026-03-03")
+    expect(end).to_have_value("2026-03-03")
     expect(events).to_contain_text(title)
-    date.fill("2026-03-04")
+    start.fill("2026-03-04")
+    expect(end).to_have_value("2026-03-04")
     expect(events).to_contain_text("Incubator site visit")
+    end.fill("2026-03-06")
+    expect(events).to_have_count(3)
+    expect(find(".act-day.is-range")).to_have_count(3)
+    expect(find(".act-person")).to_have_count(2)
     project.select_option("iptbm")
     expect(events).to_have_count(0)
     press('[data-period="week"]')
     expect(events).to_contain_text(title)
     press('[data-period="month"]')
+    expect(start).to_have_value("2026-03-01")
+    expect(end).to_have_value("2026-03-31")
     expect(events).to_have_count(2)
     expect(events.last).to_contain_text("IP portfolio review")
     project.select_option("")
@@ -146,8 +186,16 @@ def check(browser, mobile, url):
         press('[data-choice="out"]')
         expect(find("#sign-in")).to_be_visible()
 
+    def check_expired_request(visible):
+        search = find(".reg-filters [name=query]")
+        search.fill("Licensing agreements")
+        expect(find("tbody tr")).to_have_count(int(visible))
+        expect(find(".reg-suggestions")).to_be_visible(visible=visible)
+        press(".reg-reset")
+
     page.goto(url)
     expect(find("nav a")).to_have_count(5)
+    expect(find('nav a[href="#requests"]')).to_have_text("Data")
     expect(find(".notice").first).to_be_visible()
     press('[aria-label="Notifications"]')
     expect(find(".submenu")).to_be_visible()
@@ -199,11 +247,31 @@ def check(browser, mobile, url):
         assert editable.count() > 0
         assert set(editable.locator(".col-owner").all_text_contents()) == {"Regional " + name.upper()}
         assert editable.count() < find("tbody tr").count()
+        # Closed demo requests 7 and 8 are past due and have different owners.
+        find(".reg-filters [name=status]").select_option("Closed")
+        expired = {"atbi": "Mentor directory", "km": "Training attendance"}
+        if name in expired:
+            expect(find(".reg-title")).to_have_text(expired[name])
+        else:
+            expect(find("tbody tr")).to_have_count(0)
+        press(".reg-reset")
         if name != "iptbm":
             sign_out()
 
+    # Move an open request's deadline into the past and verify the owner
+    # still sees it after reloading, while guests and the admin do not.
+    press('tbody tr[data-id="5"] [data-op=edit]')
+    find(".reg-form [name=due]").fill("2026-03-03")
+    press(".reg-form .primary")
+    page.reload()
+    expect(find('tbody tr[data-id="5"] .col-due')).to_contain_text("Mar 3, 2026")
+    check_expired_request(True)
+    sign_out()
+    check_expired_request(False)
+    sign_in("iptbm")
+
     go("home")
-    press(".notice")
+    press('.notice:has-text("Regional KM")')
     expect(find(".edit-notice")).to_have_count(0)
     press('[aria-label="Close dialog"]')
     press(".new-notice")
@@ -229,6 +297,7 @@ def check(browser, mobile, url):
         press(".reg-form .primary")
         expect(find(row + " .reg-title")).to_have_text("Revised <record>")
         if section == "communications":
+            expect(find(row + " .reg-remarks")).to_contain_text("Confirmed <delivery>")
             sample = b"Sample scanned document"
             find(row + " input[type=file]").set_input_files(
                 {"name": "sample.txt", "mimeType": "text/plain", "buffer": sample}
@@ -262,6 +331,8 @@ def check(browser, mobile, url):
     sign_in("admin")
     for section, _ in TABLES:
         go(section)
+        if section == "requests":
+            check_expired_request(False)
         expect(find("tbody [data-op=edit]")).to_have_count(find("tbody tr").count())
         press(row + " [data-op=review]")
         expect(find(".reg-purpose")).to_have_text("Duplicate record")

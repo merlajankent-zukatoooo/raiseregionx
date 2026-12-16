@@ -13,6 +13,7 @@
   const projects = R.users.filter((user) => user.id !== 'admin');
   let selected = R.today;
   let period = 'week';
+  let customRange;
   let project = '';
 
   // Anchor sample dates to this week, retaining edits when navigating or reloading.
@@ -172,6 +173,21 @@
     ];
   }
 
+  function activeRange() {
+    return period === 'range' ? customRange : dateRange(selected, period);
+  }
+
+  // Treat exact calendar boundaries like their corresponding preset.
+  function setRange(start, end) {
+    selected = start;
+    customRange = [start, end];
+    period =
+      ['day', 'week', 'month'].find((unit) => {
+        const [first, last] = dateRange(start, unit);
+        return first.getTime() === start.getTime() && last.getTime() === end.getTime();
+      }) || 'range';
+  }
+
   function eventsBetween(start, end, owner) {
     const from = dateKey(start),
       to = dateKey(end);
@@ -224,6 +240,7 @@
       if (event) Object.assign(event, data);
       else events.push({ ...data, id: 'activity-' + Date.now() });
       selected = localDay(data.date);
+      if (period === 'range' && (selected < customRange[0] || selected > customRange[1])) period = 'day';
       if (project) project = data.owner;
       R.save();
       R.close();
@@ -268,7 +285,7 @@
     const [first, last] = dateRange(selected, 'month');
     const start = monday(first);
     const end = addDays(monday(last), 6);
-    const weekStart = dateKey(monday(selected));
+    const [from, to] = activeRange();
     let cells = '';
     for (let day = start; day <= end; day = addDays(day, 1)) {
       const key = dateKey(day);
@@ -277,7 +294,10 @@
       const classes = [
         'act-day',
         day.getMonth() === first.getMonth() ? '' : 'is-out',
-        period === 'week' && dateKey(monday(day)) === weekStart ? 'is-week' : '',
+        day >= from && day <= to ? 'is-range' : '',
+        period === 'range' && (day.getTime() === from.getTime() || day.getTime() === to.getTime())
+          ? 'is-endpoint'
+          : '',
       ].join(' ');
       const markers = [...new Set(items.map((e) => e.type))];
       if (items.some((e) => e.traveler)) markers.push('travel');
@@ -308,7 +328,7 @@
     return `<button class="act-event act-${e.type}" data-event="${e.id}">
       <span class="act-stamp">${format(e.date, { weekday: 'short' })}<b>${localDay(e.date).getDate()}</b></span>
       <span class="act-copy"><strong>${esc(e.title)}</strong>
-        <span>${e.time} · ${esc(e.location)}</span>
+        <span>${period === 'range' ? format(e.date) + ' · ' : ''}${e.time} · ${esc(e.location)}</span>
       </span>${icon('chevron-right', 16)}
     </button>`;
   }
@@ -316,22 +336,28 @@
   function agendaPanel(start, end) {
     const items = eventsBetween(start, end, project);
     const travelers = items.filter((e) => e.traveler);
+    const startLabel =
+      start.getFullYear() === end.getFullYear()
+        ? format(start, { month: 'short', day: 'numeric' })
+        : format(start);
     const heading = {
       day: shortDay(start),
-      week: `${format(start, { month: 'short', day: 'numeric' })} – ${format(end)}`,
+      week: `${startLabel} – ${format(end)}`,
+      range: `${startLabel} – ${format(end)}`,
       month: format(start, { month: 'long', year: 'numeric' }),
     }[period];
+    const when = period === 'range' ? 'in this range' : `this ${period}`;
     const travelerCount = new Set(travelers.map((e) => e.traveler)).size;
     return `<section class="panel">
       <div class="act-toolbar">
         <h2>${heading}</h2>
         <div class="act-controls">${controls(period, period === 'month' ? ' of activities' : '')}</div>
       </div>
-      <p class="act-summary" aria-live="polite">${items.length} ${items.length === 1 ? 'activity' : 'activities'} this ${period} · ${travelerCount} ${travelerCount === 1 ? 'person' : 'people'} traveling</p>
-      ${items.map(eventRow).join('') || `<p class="act-empty">No activities scheduled this ${period}.</p>`}
+      <p class="act-summary" aria-live="polite">${items.length} ${items.length === 1 ? 'activity' : 'activities'} ${when} · ${travelerCount} ${travelerCount === 1 ? 'person' : 'people'} traveling</p>
+      ${items.map(eventRow).join('') || `<p class="act-empty">No activities scheduled ${when}.</p>`}
     </section>
     <section class="panel">
-      <div class="act-toolbar"><h2>${icon('plane', 20)} Traveling this ${period}</h2></div>
+      <div class="act-toolbar"><h2>${icon('plane', 20)} Traveling ${when}</h2></div>
       ${
         travelers
           .map(
@@ -340,7 +366,7 @@
         <span>${shortDay(e.date)}</span>
       </button>`,
           )
-          .join('') || `<p class="act-empty">No travel planned this ${period}.</p>`
+          .join('') || `<p class="act-empty">No travel planned ${when}.</p>`
       }
     </section>`;
   }
@@ -415,7 +441,8 @@
         <div class="act-period" role="group" aria-label="Date range">
           <button data-period="day">Day</button><button data-period="week">Week</button><button data-period="month">Month</button>
         </div>
-        <label><span>Date</span><input name="date" type="date" min="1900-01-01" max="9999-12-31" required></label>
+        <label class="act-from">From<input name="from" type="date" min="1900-01-01" max="9999-12-31" required></label>
+        <label class="act-to">To<input name="to" type="date" min="1900-01-01" max="9999-12-31" required></label>
         <select name="project" aria-label="Project">
           <option value="">All projects</option>
           ${projects.map((user) => `<option value="${user.id}">${esc(user.name)}</option>`).join('')}
@@ -425,14 +452,17 @@
       <div class="act-layout"></div>`;
     const layout = R.main.querySelector('.act-layout');
     const filters = R.main.querySelector('.act-filters');
-    const date = filters.querySelector('input');
+    const from = filters.querySelector('[name=from]');
+    const to = filters.querySelector('[name=to]');
     const projectSelect = filters.querySelector('select');
     const periods = filters.querySelectorAll('[data-period]');
     const add = R.main.querySelector('[data-add]');
     if (add) add.onclick = () => editActivity();
 
     function draw(focus) {
-      date.value = dateKey(selected);
+      const bounds = activeRange();
+      from.value = dateKey(bounds[0]);
+      to.value = dateKey(bounds[1]);
       projectSelect.value = project;
       for (const button of periods)
         button.setAttribute('aria-pressed', button.dataset.period === period);
@@ -452,7 +482,7 @@
             ${day.map(eventRow).join('') || '<p class="act-empty">No activities on this day.</p>'}`
           }
         </section>
-        <div class="act-side">${agendaPanel(...dateRange(selected, period))}</div>
+        <div class="act-side">${agendaPanel(...bounds)}</div>
         <div id="act-preview" class="act-preview" role="tooltip" hidden></div>`;
       bindPreviews(layout, itemsByDate);
       if (focus) layout.querySelector(focus)?.focus({ preventScroll: true });
@@ -465,14 +495,21 @@
         layout.querySelector('.act-side').classList.add('act-reveal');
       };
     }
-    date.onchange = () => {
-      if (!date.validity.valid) return;
-      selected = localDay(date.value);
-      draw();
-    };
-    date.onblur = () => {
-      date.value = dateKey(selected);
-    };
+    for (const [index, field] of [from, to].entries()) {
+      field.onchange = () => {
+        if (!field.validity.valid) return;
+        // Keep the edited endpoint when it crosses the opposite boundary.
+        if (from.value > to.value) {
+          if (field === from) to.value = from.value;
+          else from.value = to.value;
+        }
+        setRange(localDay(from.value), localDay(to.value));
+        draw();
+      };
+      field.onblur = () => {
+        if (!field.validity.valid) field.value = dateKey(activeRange()[index]);
+      };
+    }
     projectSelect.onchange = () => {
       project = projectSelect.value;
       draw();
@@ -493,8 +530,17 @@
         const next = new Date(selected.getFullYear(), selected.getMonth() + Number(dir), 1);
         next.setDate(Math.min(selected.getDate(), dateRange(next, 'month')[1].getDate()));
         selected = next;
+      } else if (step === 'range') {
+        const [start, end] = customRange;
+        // Round elapsed days because daylight saving can change a local day's length.
+        const days = Math.round((end - start) / 86400000) + 1;
+        const offset = Number(dir) * days;
+        setRange(addDays(start, offset), addDays(end, offset));
       } else if (step) selected = addDays(selected, Number(dir) * (step === 'week' ? 7 : 1));
-      else selected = R.today;
+      else {
+        selected = R.today;
+        if (period === 'range') period = 'week';
+      }
       draw(
         step
           ? `[aria-label="${button.getAttribute('aria-label')}"]`

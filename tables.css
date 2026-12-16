@@ -259,10 +259,7 @@
 }
 .reg-remarks {
   font-size: 12px;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
+  white-space: pre-wrap;
 }
 .reg-tag {
   display: inline-block;
@@ -326,11 +323,58 @@
   background: var(--soft);
   border-color: var(--green);
 }
-.reg-count {
-  font-size: 13px;
-  color: var(--muted);
-  padding: 18px 20px;
+.reg-scroll {
+  scroll-margin-top: 92px;
 }
+.register .col-date div + div {
+  margin-top: 5px;
+}
+.register .col-date span {
+  color: var(--muted);
+  font-size: 12px;
+  display: block;
+}
+.register .col-date .col-due {
+  color: var(--green);
+  font-weight: 650;
+}
+.reg-submit {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  font-size: 13px;
+  color: var(--green);
+  font-weight: 650;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  padding: 5px 10px;
+  min-height: 34px;
+  margin: 8px 0 0 4px;
+}
+.reg-submit:hover {
+  background: var(--soft);
+  border-color: var(--green);
+}
+.reg-footer,
+.reg-pages:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.reg-footer {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  padding: 14px 20px;
+}
+.reg-pages .icon-btn {
+  border: 1px solid var(--line);
+}
+.reg-pages .icon-btn:disabled {
+  opacity: 0.4;
+}
+
 .reg-form,
 .reg-detail dl {
   display: grid;
@@ -472,9 +516,16 @@
     align-items: center;
     flex-wrap: wrap;
   }
-  .reg-scroll .col-date .reg-secondary {
-    display: inline-block;
-    margin: 0 0 0 8px;
+  .register .col-date span {
+    display: inline;
+    font-size: 13px;
+    font-weight: 400;
+  }
+  .register .col-date span::after {
+    content: ' · ';
+  }
+  .reg-submit {
+    min-height: 42px;
   }
   .reg-tabs {
     gap: 20px;
@@ -493,7 +544,7 @@
   .reg-scroll td:is(.col-link, .col-scan, .col-buttons) {
     grid-column: auto;
   }
-  .reg-scroll td:is(.col-date, .col-owner, .col-control, .col-notes)::before {
+  .reg-scroll td:is(.col-owner, .col-control, .col-notes)::before {
     content: attr(data-label) ' · ';
     color: var(--muted);
   }
@@ -505,7 +556,7 @@
   .reg-scroll .icon-btn {
     min-height: 44px;
   }
-  .reg-count {
+  .reg-footer {
     border-top: 1px solid var(--line);
   }
 }

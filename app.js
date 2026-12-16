@@ -4,7 +4,7 @@
   const { icon, esc, format, today } = R;
   const pages = {
     home: ['Home', 'house'],
-    requests: ['Data Requests', 'clipboard-list'],
+    requests: ['Data', 'clipboard-list'],
     activities: ['Activities', 'calendar-days'],
     communications: ['Communications', 'mail'],
     chat: ['Chat', 'messages-square'],
@@ -20,10 +20,11 @@
   };
   R.render = () => {
     const hash = location.hash.slice(1);
-    const page = Object.hasOwn(pages, hash) ? hash : 'home';
-    document.title = pages[page][0] + ' | RAISE Region X';
+    const page = Object.hasOwn(pages, hash) || ['submissions', 'bank'].includes(hash) ? hash : 'home';
+    const section = ['submissions', 'bank'].includes(page) ? 'requests' : page;
+    document.title = pages[section][0] + ' | RAISE Region X';
     for (const a of nav.children) {
-      if (a.hash === '#' + page) a.setAttribute('aria-current', 'page');
+      if (a.hash === '#' + section) a.setAttribute('aria-current', 'page');
       else a.removeAttribute('aria-current');
     }
     drawTools();
@@ -223,7 +224,9 @@
   function drawTools() {
     dismiss();
     const pending = R.isAdmin()
-      ? ['requests', 'communications'].filter((k) => R.state[k].some((r) => r.pending))
+      ? ['requests', 'communications'].filter((k) =>
+          R.state[k].some((r) => r.pending && (k !== 'requests' || R.canViewRequest(r))),
+        )
       : [];
     const noticeId = R.dateKey(today) + ':' + (R.user?.id || 'guest');
     const unread = !R.state.seen?.[noticeId] || pending.length;

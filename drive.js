@@ -9,6 +9,7 @@
     unauthorized: 'Check your access key and signed-in account.',
     conflict: 'Another user updated the sheet. Review your changes before reloading.',
     forbidden: 'Your project cannot make this change.',
+    outdated: 'Update the Apps Script web app using the setup guide to enable deadlines.',
     invalid: 'The register contains invalid data. Check the fields and dates.',
     unavailable: 'Could not reach the register. Check the deployment URL and connection.',
   };
@@ -33,7 +34,8 @@
           Number.isFinite(Date.parse(row.date)) &&
           ['Open', 'Closed'].includes(row.status) &&
           (!row.pending ||
-            (typeof row.pending.reason === 'string' && [...projects, 'admin'].includes(row.pending.user))),
+            (typeof row.pending.reason === 'string' &&
+              [...projects, 'admin'].includes(row.pending.user))),
       ) &&
       new Set(records.map((row) => row.id)).size === records.length
     );
@@ -53,6 +55,7 @@
     if (!response.ok) throw new Error('unavailable');
     const result = await response.json();
     if (!result.ok) throw new Error(result.error);
+    if (result.schema !== 2 || !Number.isSafeInteger(result.nextId)) throw new Error('outdated');
     if (typeof result.version !== 'string' || !result.version || !validRows(result.rows))
       throw new Error('invalid');
     return result;
@@ -123,7 +126,7 @@
       try {
         const result = await exchange(connection, 'read');
         if (cancelled || !dialog.open || !form.isConnected || account !== R.user) return;
-        session = { ...connection, version: result.version, local: rows.slice() };
+        session = { ...connection, nextId: result.nextId, version: result.version, local: rows.slice() };
         access.value = '';
         R.close();
         replaceRows(result.rows);
@@ -164,6 +167,7 @@
       const result = await exchange(active, action);
       if (session !== active) return;
       session.version = result.version;
+      session.nextId = result.nextId;
       const message = action === 'write' ? pending : 'Shared register refreshed';
       pending = '';
       replaceRows(result.rows);
@@ -221,6 +225,9 @@
   R.drive = {
     mount,
     disconnect,
+    get nextId() {
+      return session?.nextId;
+    },
     get connected() {
       return !!session;
     },

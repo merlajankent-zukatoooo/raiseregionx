@@ -15,7 +15,7 @@ def check(browser, url, width):
     page.on("pageerror", lambda error: errors.append(str(error)))
     endpoint = "https://script.google.com/macros/s/simulated/exec"
     key = "a" * 64
-    shared = {"ok": True, "version": "one", "rows": []}
+    shared = {"ok": True, "schema": 2, "nextId": 1, "version": "one", "rows": []}
 
     def handle(route):
         data = route.request.post_data_json
@@ -52,6 +52,7 @@ def check(browser, url, width):
     expect(find("tbody tr")).to_have_count(0)
     page.click("#reg-add")
     page.fill('.reg-form [name=title]', "Private test request")
+    page.fill('.reg-form [name=due]', "2099-12-31")
     page.fill('.reg-form [name=link]', "https://drive.google.com/")
     page.click(".reg-form .primary")
     expect(find(".drive-bar")).to_contain_text("Shared register")

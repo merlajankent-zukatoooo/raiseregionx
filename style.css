@@ -1171,3 +1171,83 @@ body:has(dialog[open]) {
 .drive-form [role='alert']:empty {
   display: none;
 }
+.data-tabs {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 24px;
+  border-bottom: 1px solid var(--line);
+}
+.data-tabs a {
+  font-weight: 650;
+  padding: 12px 18px;
+  color: var(--muted);
+  border-bottom: 3px solid transparent;
+}
+.data-tabs a[aria-current],
+.data-tabs a:hover {
+  color: var(--green);
+  border-color: var(--green);
+}
+.library-head,
+.resource,
+.library-footer:not([hidden]),
+.resource > div:last-child {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.library-head,
+.resource,
+.library-empty,
+.library-footer {
+  padding: 20px 24px;
+}
+.resource,
+.library-footer {
+  border-top: 1px solid var(--line);
+}
+.library-head input {
+  max-width: 360px;
+}
+.resource > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.resource p,
+.library-empty,
+.submission-form p {
+  color: var(--muted);
+  margin: 5px 0;
+}
+.resource small {
+  color: var(--muted);
+}
+.submission-form,
+.submission-form label {
+  display: grid;
+  gap: 16px;
+}
+.submission-form label {
+  gap: 6px;
+  font-weight: 600;
+}
+.submission-form :is(input, select) {
+  font-weight: 400;
+}
+@media (max-width: 560px) {
+  .data-tabs {
+    gap: 0;
+    justify-content: space-between;
+  }
+  .data-tabs a {
+    padding: 12px 2px;
+    font-size: clamp(11px, 3.3vw, 14px);
+  }
+  .resource,
+  .library-head,
+  .library-footer {
+    padding: 16px;
+  }
+}

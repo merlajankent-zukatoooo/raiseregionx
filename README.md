@@ -25,9 +25,11 @@ Start as a read-only guest. Choose **Sign in**, select a demo username and enter
 | km | Regional KM focal person |
 
 - **Home** shows this month's announcements and a Monday–Sunday agenda. Select a count to open its section. The month menu filters announcements by focal person. Sign in to post announcements or select one to edit it if you own it.
-- **Data Requests** supports search suggestions and filters by project, status, date, week, month or custom range. Each regional focal team represents a project. Demo links open Google Drive searches. [Connect a shared Google Sheet](drive/README.md) to save requests in the team's Drive folder.
-- **Communications** separates incoming and outgoing correspondence. Select a total to filter by monthly receipts, monthly dispatches, pending actions or completed work. Filter by mode and document type alongside date and project. Open the subject or the eye icon for all fields, including remarks. Older correspondence from RAISE is categorized as outgoing. Review and edit directions if needed.
-- **Activities** supports day, week, month, date and project selection. Hover or focus a date to preview activities. Tap a date to see the list on a phone. The agenda and travel summaries follow your filters.
+- **Data** has three tabs. **Data Request** lists requests. Signed-in users can submit a Google link against an open request using **Submit**. The requesting focal person or Superadmin can review it in **Submission Bin** and choose **Approve** to move it to **Data Bank**. The link retains its original Google permissions.
+- Each new request requires a deadline. After the deadline passes at midnight in the Philippines, the requesting project's focal account alone can see that request and its submissions in the app, even if approved. Superadmin review of an overdue request requires the owner to extend the deadline. Older records without deadlines remain visible until a deadline is set. Browser demo restrictions are for illustration only. Shared mode checks access on the server.
+- **Data Request** supports search suggestions and filters by project, status, date, week, month or custom range. Each regional focal team represents a project. Demo links open Google Drive searches. [Connect a shared Google Sheet](drive/README.md) to save requests in the team's Drive folder.
+- **Communications** separates incoming and outgoing correspondence. Select a total to filter by monthly receipts, monthly dispatches, pending actions or completed work. Filter by mode and document type alongside date and project. Both registers show six results per page. Open the subject or the eye icon for all fields, including remarks. Older correspondence from RAISE is categorized as outgoing. Review and edit directions if needed.
+- **Activities** supports inclusive From and To dates, day, week and month presets, and project selection. Hover or focus a date to preview activities. Tap a date to see the list on a phone. The agenda and travel summaries follow your filters.
 - **Chat** has five text-only rooms. Choose the back arrow on phones to see conversations. Enter sends a message and Shift+Enter inserts a line break.
 
 Focal persons manage records owned by their team. To try approval, sign in as `iptbm`, request deletion of the IP portfolio inventory, enter a reason, then switch to `admin`. Open notifications or filter by **Pending deletion** and use **Review deletion**. Only the Superadmin can approve or decline. The same process applies to communications.
@@ -50,6 +52,7 @@ With Python 3 and Playwright, run the following in a virtual environment.
 python -m pip install playwright
 python -m playwright install chromium
 python tests/smoke.py
+python tests/submissions.py
 python tests/drive_ui.py
 node --test tests/drive-server.cjs
 ```

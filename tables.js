@@ -99,6 +99,7 @@
     description,
     notes,
     date: day(-i),
+    due: day(i === 6 || i === 7 ? -1 : i + 3),
     link: 'https://drive.google.com/drive/u/0/search?q=' + encodeURIComponent(title),
     status: i === 6 || i === 7 ? 'Closed' : 'Open',
   })));
@@ -135,7 +136,7 @@
   letters.forEach((row) => {
     row.direction ??= /^\s*RAISE\b/i.test(row.from) ? 'Outgoing' : 'Incoming';
   });
-  R.openCount = () => requests.filter((r) => r.status === 'Open').length;
+  R.openCount = () => requests.filter((r) => R.canViewRequest(r) && r.status === 'Open').length;
   R.awaitingCount = () => letters.filter((r) => r.status === 'Awaiting action').length;
 
   // One schema drives the table headers, detail view and edit forms.
@@ -146,6 +147,7 @@
       ['link', 'Google Link', 'url'],
       ['owner', 'Focal Person'],
       ['date', 'Date Added', 'date'],
+      ['due', 'Date to be accomplished', 'date'],
       ['notes', 'Notes / Remarks', 'textarea'],
     ],
     communications: [
@@ -186,15 +188,21 @@
     const title = isRequest ? 'Data Requests' : 'Communications';
     const item = isRequest ? 'request' : 'communication';
     const rows = R.state[key];
+    const canView = (row) => !isRequest || R.canViewRequest(row);
+    const canManage = (row) => canView(row) && R.canEdit(row.owner);
+    const canSubmit = (row) =>
+      isRequest && R.user && canView(row) && row.status === 'Open' && !row.pending;
     const name = (row) => (isRequest ? row.title : row.subject);
     const statuses = isRequest ? ['Open', 'Closed'] : ['Awaiting action', 'Completed'];
     const columns = fields[key];
     const summary = isRequest
       ? columns
+          .filter(([field]) => field !== 'due')
+          .map((col) => (col[0] === 'date' ? ['date', 'Dates'] : col))
       : [
           ['subject', 'Subject'],
           ['direction', 'From / To'],
-          ['date', 'Date'],
+          ['date', 'Dates'],
           ['owner', 'Project'],
           ['scan', 'Scanned Copy'],
         ];
@@ -224,7 +232,7 @@
     }
 
     function tableRow(row) {
-      const manage = R.canEdit(row.owner);
+      const manage = canManage(row);
       const cells = summary
         .map((col) => {
           const [field, label] = col;
@@ -235,18 +243,30 @@
               <div>${outgoing ? 'To' : 'From'} ${esc(outgoing ? row.to : row.from)}</div>
             </td>`;
           }
-          if (field === 'date' && !isRequest) {
-            return `<td class="col-date" data-label="Date">${format(row.date)}<span class="reg-secondary">${esc(row.control)}</span></td>`;
+          if (field === 'date') {
+            const dateLine = (key, label, date = row[key]) =>
+              `<div class="col-${key}"><span>${label}</span> ${date ? format(date) : '—'}</div>`;
+            return `<td class="col-date">
+              ${
+                isRequest
+                  ? dateLine('added', 'Date added', row.date) +
+                    dateLine('due', 'Date to be accomplished')
+                  : dateLine('logged', 'Logged', row.date) +
+                    dateLine('activity', 'Activity') +
+                    dateLine('confirm', 'Confirm by')
+              }
+            </td>`;
           }
           const main = field === 'title' || field === 'subject';
           const text = main
             ? `
           <button class="reg-title" data-op="detail">${esc(name(row))}</button>
-          ${!isRequest ? `<span class="reg-secondary">${esc(row.type)} · ${esc(row.mode)}</span>` : ''}
+          ${!isRequest ? `<span class="reg-secondary">${esc(row.type)} · ${esc(row.mode)} · ${esc(row.control)}</span>` : ''}
           ${row.description ? `<p>${esc(row.description)}</p>` : ''}
           <span class="reg-tag ${row.status === statuses[1] ? 'done' : ''}">${esc(row.status)}</span>
           ${row.pending ? '<span class="reg-tag pending">Pending deletion</span>' : ''}
-          ${!isRequest && row.remarks ? `<p class="reg-remarks">Remarks · ${esc(row.remarks)}</p>` : ''}`
+          ${canSubmit(row) ? `<button class="reg-submit" data-op="submit">${icon('send', 14)} Submit</button>` : ''}
+          ${!isRequest ? `<p class="reg-remarks">Remarks · ${esc(row.remarks || '—')}</p>` : ''}`
             : value(row, col);
           return `<td class="col-${field}" data-label="${label}">${text}</td>`;
         })
@@ -269,14 +289,14 @@
         ['completed', 'Completed', 'circle-check', { status: 'Completed' }],
       ];
       R.main.innerHTML = `
-        <div class="page-head">
-          <div><h1>${title}</h1><p>${isRequest ? 'Track submissions and updates from each focal person.' : 'Monitor correspondence, scanned documents and follow-up actions.'}</p></div>
-          ${R.user ? `<button class="btn primary" id="reg-add">${icon('plus', 18)} Add ${item}</button>` : ''}
-        </div>
         ${
           isRequest
-            ? '<div id="drive-register"></div>'
-            : `<section class="reg-kpis" aria-label="Filter by communication totals">
+            ? R.dataHeader('requests') + '<div id="drive-register"></div>'
+            : `<div class="page-head">
+                 <div><h1>${title}</h1><p>Monitor correspondence, scanned documents and follow-up actions.</p></div>
+                 ${R.user ? `<button class="btn primary" id="reg-add">${icon('plus', 18)} Add ${item}</button>` : ''}
+               </div>
+               <section class="reg-kpis" aria-label="Filter by communication totals">
             ${metrics
               .map(
                 ([id, label, symbol]) => `<button class="panel" data-kpi="${id}" aria-pressed="false">
@@ -326,7 +346,14 @@
             <table><thead><tr>${summary.map(([field, label]) => `<th class="col-${field}" scope="col">${label}</th>`).join('')}<th class="col-buttons" scope="col">Actions</th></tr></thead>
             <tbody></tbody></table>
           </div>
-          <div class="reg-count" role="status"></div>
+          <div class="reg-footer">
+            <div class="reg-count" role="status"></div>
+            <div class="reg-pages" role="group" aria-label="${title} pages">
+              ${actionButton('previous', 'Previous page', 'chevron-left')}
+              <span></span>
+              ${actionButton('next', 'Next page', 'chevron-right')}
+            </div>
+          </div>
         </section>`;
       const panel = R.main.querySelector('.register');
       const scroller = panel.querySelector('.reg-scroll');
@@ -336,6 +363,17 @@
       const suggestions = panel.querySelector('.reg-suggestions');
       const cards = R.main.querySelectorAll('[data-kpi]');
       let direction = '';
+      const pageSize = 6;
+      let page = 1;
+      const pagination = panel.querySelector('.reg-pages');
+      const previous = pagination.querySelector('[data-op=previous]');
+      const next = pagination.querySelector('[data-op=next]');
+      pagination.onclick = (e) => {
+        const button = e.target.closest('button');
+        if (!button || button.disabled) return;
+        refresh(page + (button === next ? 1 : -1));
+        scroller.scrollIntoView({ block: 'start' });
+      };
       if (R.reviewPending === key) {
         status.value = 'Pending deletion';
         R.reviewPending = null;
@@ -394,6 +432,7 @@
         const q = query.value.trim().toLowerCase();
         return rows.filter(
           (row) =>
+            canView(row) &&
             (!direction || direction === row.direction) &&
             (!project.value || project.value === row.owner) &&
             (!status.value ||
@@ -409,7 +448,7 @@
         );
       }
 
-      function refresh() {
+      function refresh(targetPage = 1) {
         if (!isRequest) {
           updateOptions(mode, 'All modes');
           updateOptions(type, 'All types');
@@ -442,12 +481,20 @@
           });
         }
         const matches = filterRows();
-        panel.querySelector('tbody').innerHTML = matches.map(tableRow).join('');
+        const pages = Math.max(1, Math.ceil(matches.length / pageSize));
+        page = Math.max(1, Math.min(targetPage, pages));
+        previous.disabled = page === 1;
+        next.disabled = page === pages;
+        pagination.hidden = pages === 1;
+        pagination.querySelector('span').textContent = `Page ${page} of ${pages}`;
+        const offset = (page - 1) * pageSize;
+        const pageRows = matches.slice(offset, offset + pageSize);
+        panel.querySelector('tbody').innerHTML = pageRows.map(tableRow).join('');
         panel.querySelector('.reg-count').textContent =
           start.value && end.value && start.value > end.value
             ? 'Choose an end date on or after the start date.'
             : matches.length
-              ? `Showing ${matches.length} of ${rows.length} ${item}${rows.length === 1 ? '' : 's'}`
+              ? `Showing ${offset + 1}–${offset + pageRows.length} of ${matches.length} ${item}${matches.length === 1 ? '' : 's'}`
               : 'No matching records';
         return matches;
       }
@@ -491,6 +538,7 @@
         query.removeAttribute('aria-activedescendant');
         query.setAttribute('aria-expanded', 'false');
         suggestions.hidden = true;
+        suggestions.replaceChildren();
       }
       function suggest(matches) {
         hideSuggestions();
@@ -546,7 +594,8 @@
       };
 
       function bindRows(container) {
-        const rowOf = (el) => rows.find((row) => row.id === Number(el.closest('[data-id]')?.dataset.id));
+        const rowOf = (el) =>
+          rows.find((row) => canView(row) && row.id === Number(el.closest('[data-id]')?.dataset.id));
         container.onclick = (e) => {
           const btn = e.target.closest('[data-op]');
           const row = btn && rowOf(btn);
@@ -554,6 +603,9 @@
           switch (btn.dataset.op) {
             case 'detail':
               detail(row);
+              break;
+            case 'submit':
+              if (canSubmit(row)) R.submitTo(row);
               break;
             case 'edit':
               edit(row);
@@ -578,12 +630,12 @@
       if (add) add.onclick = () => edit();
       refresh();
       if (isRequest) {
-        R.refreshRequests = refresh;
+        R.refreshRequests = () => refresh(page);
         R.drive?.mount();
       }
 
       function detail(row) {
-        const canManage = R.canEdit(row.owner);
+        if (!canView(row)) return;
         const dialog = R.modal(
           name(row),
           `<div class="reg-detail" data-id="${Number(row.id)}">
@@ -592,7 +644,7 @@
           <dl>${columns.map((col) => `<dt>${col[1]}</dt><dd>${value(row, col)}</dd>`).join('')}
           ${row.description ? `<dt>Description</dt><dd>${esc(row.description)}</dd>` : ''}</dl>
           ${
-            canManage
+            canManage(row)
               ? `<div class="reg-actions">
             ${
               row.pending
@@ -611,7 +663,7 @@
       }
 
       function edit(row) {
-        if (!R.user || (row && !R.canEdit(row.owner))) return;
+        if (!R.user || (row && !canManage(row))) return;
         const now = new Date();
         const clock = now.toTimeString().slice(0, 5);
         const obj = row || {
@@ -676,7 +728,13 @@
         );
         const form = dialog.querySelector('.reg-form');
         form.querySelector('[type=button]').onclick = () => R.close();
-        if (!isRequest) {
+        if (isRequest) {
+          const { date, due } = form.elements;
+          date.oninput = () => {
+            due.min = date.value;
+          };
+          due.min = date.value;
+        } else {
           const { from, to, direction } = form.elements;
           direction.onchange = () => {
             [from.value, to.value] = [to.value, from.value];
@@ -685,7 +743,7 @@
         form.oninput = (e) => e.target.setCustomValidity('');
         form.onsubmit = (e) => {
           e.preventDefault();
-          if (!R.user || (row && (!rows.includes(row) || !R.canEdit(row.owner)))) return;
+          if (!R.user || (row && (!rows.includes(row) || !canManage(row)))) return;
           const data = {};
           for (const [field] of formFields) {
             const control = form.elements[field];
@@ -697,17 +755,25 @@
               'Enter a secure Google URL such as https://drive.google.com/…',
             );
           }
+          if (isRequest && !canView(data)) {
+            form.elements.due.setCustomValidity(
+              'Only the assigned focal person can save a request with a past deadline.',
+            );
+          }
           if (
             !form.reportValidity() ||
             !teams.some((u) => u.id === data.owner) ||
             !R.canEdit(data.owner) ||
+            (isRequest && (!data.due || data.due < data.date || !canView(data))) ||
             !statuses.includes(data.status) ||
             (!isRequest && !directions.includes(data.direction))
           )
             return;
           if (row) Object.assign(row, data);
           else {
-            rows.unshift({ id: Math.max(0, ...rows.map((r) => r.id)) + 1, ...data });
+            const id = (isRequest && R.drive?.nextId) || Math.max(0, ...rows.map((r) => r.id)) + 1;
+            rows.unshift({ id, ...data });
+            page = 1;
             clearFilters();
           }
           finish(row ? 'Changes saved' : 'Record added');
@@ -715,7 +781,7 @@
       }
 
       function deletion(row) {
-        if (!R.canEdit(row.owner)) return;
+        if (!canManage(row)) return;
         const pending = row.pending;
         if (pending && !R.isAdmin()) return;
         const dialog = R.modal(
@@ -740,14 +806,14 @@
         const form = dialog.querySelector('.reg-delete');
         form.querySelector('[type=button]').onclick = () => {
           if (!pending) return R.close();
-          if (!R.isAdmin() || row.pending !== pending) return;
+          if (!rows.includes(row) || !canView(row) || !R.isAdmin() || row.pending !== pending) return;
           delete row.pending;
           finish('Deletion declined');
         };
         form.oninput = (e) => e.target.setCustomValidity('');
         form.onsubmit = (e) => {
           e.preventDefault();
-          if (!rows.includes(row) || !R.canEdit(row.owner) || row.pending !== pending) return;
+          if (!rows.includes(row) || !canManage(row) || row.pending !== pending) return;
           if (pending) {
             if (!R.isAdmin()) return;
             rows.splice(rows.indexOf(row), 1);
@@ -771,7 +837,7 @@
         const saved = R.save();
         R.refreshTools();
         R.close();
-        refresh();
+        refresh(page);
         if (isRequest) R.drive?.changed(message);
         if (saved && (!isRequest || !R.drive?.connected)) R.toast(message);
         return saved;
@@ -797,7 +863,7 @@
             await scans('delete', id);
             return;
           }
-          refresh();
+          refresh(page);
           if (input.isConnected) detail(row);
           R.toast('Scanned copy attached');
           if (previous) await scans('delete', previous.id);
