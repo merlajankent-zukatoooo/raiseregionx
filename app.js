@@ -40,6 +40,7 @@
     closeDrawer();
     drawTools();
     R.views[page]();
+    if(page==='communications'&&R.pendingCommunication!=null){const id=R.pendingCommunication;R.pendingCommunication=null;R.openCommunication?.(id)}
     if (previousPage !== page) {
       R.main.classList.remove('enter');
       window.scrollTo(0, 0);
@@ -240,7 +241,8 @@
         )
       : [];
     const noticeId = R.dateKey(today) + ':' + (R.user?.id || 'guest');
-    const unread = !R.state.seen?.[noticeId] || pending.length;
+    const commAttention=R.communicationAttention?.()||[];
+    const unread = !R.state.seen?.[noticeId] || pending.length || commAttention.length;
     tools.innerHTML =
       `<button class="icon-btn ${unread ? 'unread' : ''}" aria-label="Notifications">${icon('bell', 22)}</button>` +
       (R.user
@@ -253,9 +255,10 @@
         R.state.seen ??= {};
         R.state.seen[noticeId] = true;
         R.save();
-        if (!pending.length) bell.classList.remove('unread');
+        if (!pending.length&&!commAttention.length) bell.classList.remove('unread');
         return (
           '<h3>Notifications</h3>' +
+          (commAttention.length?`<h3 class="comm-notif-title">Actions needing attention · ${commAttention.length}</h3>`+commAttention.map(r=>`<button data-choice="comm:${Number(r.id)}">${icon('bell',18)}<span>${esc(r.subject)}<small>${esc(r.control)} · ${esc(R.projectName(r.owner))}</small></span></button>`).join(''):'') +
           pending
             .map(
               (key) =>
@@ -272,6 +275,7 @@
         );
       },
       (choice) => {
+        if(choice.startsWith('comm:')){const id=Number(choice.slice(5));if(location.hash==='#communications')R.openCommunication?.(id);else{R.pendingCommunication=id;R.go('communications')}return}
         if (!pending.includes(choice)) return announcementDetail(announcements[choice]);
         R.reviewPending = choice;
         if (location.hash === '#' + choice) R.render();
