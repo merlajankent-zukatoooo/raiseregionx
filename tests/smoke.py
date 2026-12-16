@@ -44,12 +44,15 @@ def check_register(page, press, section):
         expect(find(".col-due").first).to_contain_text("Mar 7")
     else:
         for selector, value in [
-            (".col-activity", "Mar 14"),
-            (".col-confirm", "Mar 12"),
-            (".reg-remarks", "Awaiting speaker list"),
+            (".comm-date-line:nth-child(2)", "Mar 14"),
+            (".comm-date-line:nth-child(3)", "Mar 12"),
+            (".comm-remarks", "Awaiting speaker list"),
         ]:
             expect(find(selector).first).to_be_visible()
             expect(find(selector).first).to_contain_text(value)
+        expect(find("#comm-attention")).to_be_visible()
+        expect(find(".comm-kpis button")).to_have_count(5)
+        find(".reg-filters [name=dateTarget]").select_option("date")
 
     # Demo rows are dated one day apart. March 1 falls on a Sunday.
     period.select_option("date")
@@ -71,6 +74,8 @@ def check_register(page, press, section):
     assert row_ids() == {1}
     press(".reg-reset")
     assert row_ids() == first
+    if section == "communications":
+        find(".reg-filters [name=dateTarget]").select_option("date")
     period.select_option("range")
     start.fill("2026-03-02")
     find(".reg-filters [name=end]").fill("2026-03-03")
@@ -89,10 +94,8 @@ def check_register(page, press, section):
         assert row_ids() == {2, 4, 7}
         press('[data-direction="Incoming"]')
         assert row_ids() == original - {2, 4, 7}
-        press('[data-kpi="sent"]')
-        assert row_ids() == {2, 4}
-        press('[data-kpi="received"]')
-        assert row_ids() == {1, 3}
+        press('[data-kpi="awaiting"]')
+        assert row_ids() == {1, 2, 3, 4, 5}
         find(".reg-filters [name=mode]").select_option("Courier")
         find(".reg-filters [name=type]").select_option("Invitation")
         assert row_ids() == {1}
