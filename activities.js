@@ -10,7 +10,10 @@
   const shortDay = (day) => format(day, { weekday: 'short', day: 'numeric', month: 'short' });
   const timeLabel = (clock) =>
     new Date('2000-01-01T' + clock).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  const projects = R.users.filter((user) => user.id !== 'admin');
   let selected = R.today;
+  let period = 'week';
+  let project = '';
 
   // Anchor sample dates to this week, retaining edits when navigating or reloading.
   const samples = [
@@ -160,19 +163,28 @@
     R.save();
   }
 
-  function weekEvents(day = R.today) {
-    const start = monday(day);
+  function dateRange(day, unit) {
+    if (unit === 'day') return [day, day];
+    if (unit === 'week') return [monday(day), addDays(monday(day), 6)];
+    return [
+      new Date(day.getFullYear(), day.getMonth(), 1),
+      new Date(day.getFullYear(), day.getMonth() + 1, 0),
+    ];
+  }
+
+  function eventsBetween(start, end, owner) {
     const from = dateKey(start),
-      to = dateKey(addDays(start, 6));
+      to = dateKey(end);
     return events
-      .filter((e) => e.date >= from && e.date <= to)
+      .filter((e) => e.date >= from && e.date <= to && (!owner || e.owner === owner))
       .sort((a, b) => a.date.localeCompare(b.date) || a.clock.localeCompare(b.clock));
   }
-  R.weekEvents = weekEvents;
+  // Filters on Activities never affect the full team overview on Home.
+  R.weekEvents = (day = R.today) => eventsBetween(...dateRange(day, 'week'));
 
   function editActivity(event) {
     if (!R.user || (event && !R.canEdit(event.owner))) return;
-    const owner = event?.owner || R.user.id;
+    const owner = event?.owner || (R.isAdmin() ? project || projects[0].id : R.user.id);
     const options = (items, current) =>
       Object.entries(items)
         .map(
@@ -181,7 +193,7 @@
         )
         .join('');
     const owners = Object.fromEntries(
-      R.users.filter((user) => R.canEdit(user.id)).map((user) => [user.id, user.name]),
+      projects.filter((user) => R.canEdit(user.id)).map((user) => [user.id, user.name]),
     );
     const modal = R.modal(
       event ? 'Edit activity' : 'Add activity',
@@ -192,7 +204,7 @@
           <label>Date<input name="date" type="date" required min="1900-01-01" max="9999-12-31" value="${event?.date || dateKey(selected)}"></label>
           <label>Start time<input name="clock" type="time" required value="${event?.clock || '09:00'}"></label>
           <label>Activity type<select name="type">${options(types, event?.type)}</select></label>
-          <label>Focal person<select name="owner">${options(owners, owner)}</select></label>
+          <label>Project<select name="owner">${options(owners, owner)}</select></label>
         </div>
         <label>Location<input name="location" required pattern=".*\\S.*" maxlength="100" value="${esc(event?.location || '')}"></label>
         <label>Traveling staff member (optional)<input name="traveler" maxlength="70" value="${esc(event?.traveler || '')}"></label>
@@ -212,6 +224,7 @@
       if (event) Object.assign(event, data);
       else events.push({ ...data, id: 'activity-' + Date.now() });
       selected = localDay(data.date);
+      if (project) project = data.owner;
       R.save();
       R.close();
       R.render();
@@ -243,29 +256,28 @@
     if (canEdit) modal.querySelector('.act-detail button').onclick = () => editActivity(event);
   };
 
-  const controls = (unit) =>
+  const controls = (unit, suffix = '') =>
     ['Previous', 'Next']
       .map(
         (direction, i) =>
-          `<button class="icon-btn" aria-label="${direction} ${unit}" data-step="${unit}" data-dir="${i ? 1 : -1}">${icon(i ? 'chevron-right' : 'chevron-left', 18)}</button>`,
+          `<button class="icon-btn" aria-label="${direction} ${unit}${suffix}" data-step="${unit}" data-dir="${i ? 1 : -1}">${icon(i ? 'chevron-right' : 'chevron-left', 18)}</button>`,
       )
       .join('');
 
-  function monthGrid() {
-    const first = new Date(selected.getFullYear(), selected.getMonth(), 1);
-    const last = new Date(selected.getFullYear(), selected.getMonth() + 1, 0);
+  function monthGrid(itemsByDate) {
+    const [first, last] = dateRange(selected, 'month');
     const start = monday(first);
     const end = addDays(monday(last), 6);
     const weekStart = dateKey(monday(selected));
     let cells = '';
     for (let day = start; day <= end; day = addDays(day, 1)) {
       const key = dateKey(day);
-      const items = events.filter((e) => e.date === key);
+      const items = itemsByDate.get(key) || [];
       const active = key === dateKey(selected);
       const classes = [
         'act-day',
         day.getMonth() === first.getMonth() ? '' : 'is-out',
-        dateKey(monday(day)) === weekStart ? 'is-week' : '',
+        period === 'week' && dateKey(monday(day)) === weekStart ? 'is-week' : '',
       ].join(' ');
       const markers = [...new Set(items.map((e) => e.type))];
       if (items.some((e) => e.traveler)) markers.push('travel');
@@ -301,21 +313,25 @@
     </button>`;
   }
 
-  function weeklyPanel(week) {
-    const start = monday(selected),
-      end = addDays(start, 6);
-    const travelers = week.filter((e) => e.traveler);
+  function agendaPanel(start, end) {
+    const items = eventsBetween(start, end, project);
+    const travelers = items.filter((e) => e.traveler);
+    const heading = {
+      day: shortDay(start),
+      week: `${format(start, { month: 'short', day: 'numeric' })} – ${format(end)}`,
+      month: format(start, { month: 'long', year: 'numeric' }),
+    }[period];
     const travelerCount = new Set(travelers.map((e) => e.traveler)).size;
     return `<section class="panel">
       <div class="act-toolbar">
-        <h2>${format(start, { month: 'short', day: 'numeric' })} – ${format(end)}</h2>
-        <div class="act-controls">${controls('week')}</div>
+        <h2>${heading}</h2>
+        <div class="act-controls">${controls(period, period === 'month' ? ' of activities' : '')}</div>
       </div>
-      <p class="act-summary">${week.length} ${week.length === 1 ? 'activity' : 'activities'} this week · ${travelerCount} ${travelerCount === 1 ? 'person' : 'people'} traveling</p>
-      ${week.map(eventRow).join('') || '<p class="act-empty">No activities scheduled this week.</p>'}
+      <p class="act-summary" aria-live="polite">${items.length} ${items.length === 1 ? 'activity' : 'activities'} this ${period} · ${travelerCount} ${travelerCount === 1 ? 'person' : 'people'} traveling</p>
+      ${items.map(eventRow).join('') || `<p class="act-empty">No activities scheduled this ${period}.</p>`}
     </section>
     <section class="panel">
-      <div class="act-toolbar"><h2>${icon('plane', 20)} Traveling this week</h2></div>
+      <div class="act-toolbar"><h2>${icon('plane', 20)} Traveling this ${period}</h2></div>
       ${
         travelers
           .map(
@@ -324,51 +340,182 @@
         <span>${shortDay(e.date)}</span>
       </button>`,
           )
-          .join('') || '<p class="act-empty">No travel planned this week.</p>'
+          .join('') || `<p class="act-empty">No travel planned this ${period}.</p>`
       }
     </section>`;
   }
 
+  // The same sorted list feeds the day markers, preview and touch-accessible details.
+  function bindPreviews(layout, itemsByDate) {
+    const preview = layout.querySelector('.act-preview');
+    let anchor;
+    function hide() {
+      anchor?.removeAttribute('aria-describedby');
+      preview.hidden = true;
+      anchor = null;
+    }
+    function show(button) {
+      if (anchor === button && !preview.hidden) return;
+      hide();
+      anchor = button;
+      const day = button.dataset.day;
+      const items = itemsByDate.get(day) || [];
+      preview.innerHTML = `<strong>${shortDay(day)}</strong>
+        ${
+          items.length
+            ? `<ul>${items
+                .map((e) => `<li class="act-${e.type}"><time>${esc(e.time)}</time> ${esc(e.title)}</li>`)
+                .join('')}</ul>`
+            : '<p>No activities on this day.</p>'
+        }`;
+      preview.hidden = false;
+      preview.scrollTop = 0;
+      // Short previews should not block the dates underneath. Long ones can be scrolled.
+      preview.style.pointerEvents = preview.scrollHeight > preview.clientHeight ? 'auto' : 'none';
+      button.setAttribute('aria-describedby', preview.id);
+      const rect = button.getBoundingClientRect();
+      const bounds = layout.getBoundingClientRect();
+      const left = rect.left + (rect.width - preview.offsetWidth) / 2;
+      const above = rect.top - preview.offsetHeight;
+      const top = above > document.querySelector('.site-header').offsetHeight ? above : rect.bottom;
+      preview.style.left =
+        Math.max(0, Math.min(left - bounds.left, bounds.width - preview.offsetWidth)) + 'px';
+      preview.style.top = top - bounds.top + 'px';
+    }
+    for (const button of layout.querySelectorAll('[data-day]')) {
+      button.onpointerenter = (e) => {
+        if (e.pointerType !== 'touch') show(button);
+      };
+      button.onpointerleave = (e) => {
+        if (anchor === button && !preview.contains(e.relatedTarget)) hide();
+      };
+      button.onfocus = () => {
+        if (button.matches(':focus-visible')) show(button);
+      };
+      button.onblur = () => {
+        if (anchor === button) hide();
+      };
+    }
+    preview.onpointerleave = hide;
+  }
+  // A pointer-triggered preview can open while keyboard focus is outside the calendar.
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    const preview = R.main.querySelector('.act-preview:not([hidden])');
+    if (preview) {
+      preview.hidden = true;
+      R.main.querySelector('[aria-describedby="act-preview"]')?.removeAttribute('aria-describedby');
+    }
+  });
+
   R.views.activities = () => {
     R.main.innerHTML = `<div class="page-head"><div><h1>Activities</h1><p>Regional calendar and team travel</p></div>
       ${R.user ? `<button class="btn primary" data-add>${icon('plus', 18)} Add activity</button>` : ''}</div>
+      <div class="panel act-filters" role="group" aria-label="Activity filters">
+        <div class="act-period" role="group" aria-label="Date range">
+          <button data-period="day">Day</button><button data-period="week">Week</button><button data-period="month">Month</button>
+        </div>
+        <label><span>Date</span><input name="date" type="date" min="1900-01-01" max="9999-12-31" required></label>
+        <select name="project" aria-label="Project">
+          <option value="">All projects</option>
+          ${projects.map((user) => `<option value="${user.id}">${esc(user.name)}</option>`).join('')}
+        </select>
+        <button class="btn" data-reset>Reset</button>
+      </div>
       <div class="act-layout"></div>`;
     const layout = R.main.querySelector('.act-layout');
+    const filters = R.main.querySelector('.act-filters');
+    const date = filters.querySelector('input');
+    const projectSelect = filters.querySelector('select');
+    const periods = filters.querySelectorAll('[data-period]');
     const add = R.main.querySelector('[data-add]');
     if (add) add.onclick = () => editActivity();
+
     function draw(focus) {
-      const week = weekEvents(selected);
-      const day = week.filter((e) => e.date === dateKey(selected));
+      date.value = dateKey(selected);
+      projectSelect.value = project;
+      for (const button of periods)
+        button.setAttribute('aria-pressed', button.dataset.period === period);
+      const [first, last] = dateRange(selected, 'month');
+      const itemsByDate = new Map();
+      for (const event of eventsBetween(monday(first), addDays(monday(last), 6), project)) {
+        if (!itemsByDate.has(event.date)) itemsByDate.set(event.date, []);
+        itemsByDate.get(event.date).push(event);
+      }
+      const day = itemsByDate.get(dateKey(selected)) || [];
       layout.innerHTML = `<section class="panel act-month">
-          ${monthGrid()}
-          <h3 class="act-selected" aria-live="polite">${fullDate(selected)}</h3>
-          ${day.map(eventRow).join('') || '<p class="act-empty">No activities on this day.</p>'}
+          ${monthGrid(itemsByDate)}
+          ${
+            period === 'day'
+              ? ''
+              : `<h3 class="act-selected" aria-live="polite">${fullDate(selected)}</h3>
+            ${day.map(eventRow).join('') || '<p class="act-empty">No activities on this day.</p>'}`
+          }
         </section>
-        <div class="act-side">${weeklyPanel(week)}</div>`;
+        <div class="act-side">${agendaPanel(...dateRange(selected, period))}</div>
+        <div id="act-preview" class="act-preview" role="tooltip" hidden></div>`;
+      bindPreviews(layout, itemsByDate);
       if (focus) layout.querySelector(focus)?.focus({ preventScroll: true });
     }
     draw();
+    for (const button of periods) {
+      button.onclick = () => {
+        period = button.dataset.period;
+        draw();
+        layout.querySelector('.act-side').classList.add('act-reveal');
+      };
+    }
+    date.onchange = () => {
+      if (!date.validity.valid) return;
+      selected = localDay(date.value);
+      draw();
+    };
+    date.onblur = () => {
+      date.value = dateKey(selected);
+    };
+    projectSelect.onchange = () => {
+      project = projectSelect.value;
+      draw();
+    };
+    filters.querySelector('[data-reset]').onclick = () => {
+      selected = R.today;
+      project = '';
+      period = 'week';
+      draw();
+    };
     layout.onclick = (event) => {
       const button = event.target.closest('button');
       if (!button) return;
       const { step, dir, day, event: id } = button.dataset;
       if (id) return R.eventDetail(events.find((e) => e.id === id));
       if (day) selected = localDay(day);
-      else if (step === 'week') selected = addDays(selected, Number(dir) * 7);
-      else if (step === 'month')
-        selected = new Date(selected.getFullYear(), selected.getMonth() + Number(dir), 1);
+      else if (step === 'month') {
+        const next = new Date(selected.getFullYear(), selected.getMonth() + Number(dir), 1);
+        next.setDate(Math.min(selected.getDate(), dateRange(next, 'month')[1].getDate()));
+        selected = next;
+      } else if (step) selected = addDays(selected, Number(dir) * (step === 'week' ? 7 : 1));
       else selected = R.today;
       draw(
-        step ? `[data-step="${step}"][data-dir="${dir}"]` : day ? '[aria-pressed=true]' : '[data-today]',
+        step
+          ? `[aria-label="${button.getAttribute('aria-label')}"]`
+          : day
+            ? '[aria-pressed=true]'
+            : '[data-today]',
       );
       if (step)
         layout.querySelector(step === 'month' ? '.act-grid' : '.act-side').classList.add('act-reveal');
+      if (day && window.matchMedia('(max-width: 900px)').matches) {
+        const target = layout.querySelector(
+          '.act-month .act-event, .act-month .act-empty, .act-side .act-event, .act-side .act-empty',
+        );
+        target.scrollIntoView({ block: 'nearest' });
+      }
     };
     layout.onkeydown = (event) => {
       const offset = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[event.key];
       if (!offset || !event.target.matches('[data-day]')) return;
       event.preventDefault();
-      selected = addDays(selected, offset);
+      selected = addDays(localDay(event.target.dataset.day), offset);
       draw('[aria-pressed=true]');
     };
   };

@@ -1112,3 +1112,62 @@ body:has(dialog[open]) {
 .notice-detail {
   white-space: pre-line;
 }
+
+/* Data Requests can switch from the local demo to a private Drive register. */
+.drive-bar,
+.drive-links,
+.drive-bar span,
+.drive-bar button,
+.drive-form a {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.drive-bar,
+.drive-links {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.drive-bar {
+  margin: -10px 0 14px;
+  gap: 0 12px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 550;
+}
+.drive-bar button,
+.drive-form a {
+  font-weight: 650;
+  color: var(--green);
+  min-height: 40px;
+}
+.drive-links {
+  gap: 0 16px;
+}
+.drive-bar button:hover,
+.drive-form a:hover {
+  text-decoration: underline;
+}
+.drive-bar [role='alert'],
+.drive-form [role='alert'] {
+  color: #9f3829;
+  width: 100%;
+}
+.drive-form,
+.drive-form label {
+  display: grid;
+  gap: 15px;
+}
+.drive-form p {
+  color: var(--muted);
+}
+.drive-form label {
+  font-weight: 650;
+  gap: 6px;
+}
+.drive-form input {
+  font-weight: 400;
+}
+.drive-form [role='alert']:empty {
+  display: none;
+}

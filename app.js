@@ -275,7 +275,7 @@
       (choice) => {
         if (choice === 'switch') R.login();
         else {
-          R.setUser(null);
+          if (!R.setUser(null)) return;
           R.toast('Signed out · Viewing as guest');
         }
       },
@@ -319,7 +319,7 @@
         form.querySelector('[role=alert]').textContent = 'Incorrect username or password.';
         return;
       }
-      R.setUser(account);
+      if (!R.setUser(account)) return;
       R.toast('Signed in as ' + account.name);
     };
   };

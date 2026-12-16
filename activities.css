@@ -390,3 +390,159 @@
     }
   }
 }
+.act-filters {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 18px;
+  margin-bottom: 20px;
+}
+.act-filters label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--muted);
+  font-weight: 600;
+}
+.act-filters input[name='date'] {
+  color: var(--ink);
+}
+.act-filters select {
+  width: 185px;
+}
+.act-filters [data-reset] {
+  border: none;
+  margin-left: auto;
+}
+.act-period {
+  display: flex;
+  border-radius: 12px;
+  background: #f1f5f3;
+  padding: 3px;
+  margin-right: 12px;
+}
+.act-period button {
+  flex: 1;
+  min-width: 74px;
+  min-height: 38px;
+  border-radius: 9px;
+  font-weight: 650;
+  color: var(--muted);
+}
+.act-period button:hover {
+  color: var(--forest);
+}
+.act-period button[aria-pressed='true'] {
+  color: var(--green);
+  background: white;
+  box-shadow: 0 1px 4px #143c2926;
+}
+.act-layout {
+  position: relative;
+}
+.act-preview {
+  position: absolute;
+  z-index: 4;
+  width: min(275px, 100%);
+  max-height: 32dvh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-top: 3px solid var(--gold);
+  border-radius: 12px;
+  background: white;
+  box-shadow: 0 8px 28px #0c372426;
+  font-size: 13px;
+}
+.act-preview strong {
+  color: var(--forest);
+  font-size: 14px;
+}
+.act-preview ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.act-preview li {
+  border-left: 3px solid var(--act-dot);
+  padding-left: 10px;
+  margin-top: 10px;
+  font-weight: 600;
+}
+.act-preview time,
+.act-preview p {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+.act-preview p {
+  margin-top: 6px;
+}
+@media (max-width: 840px) {
+  .act-filters {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-areas: 'period reset' 'date project';
+    padding: 12px;
+    gap: 10px;
+    margin-bottom: 16px;
+  }
+  .act-filters label {
+    grid-area: date;
+    min-width: 0;
+  }
+  .act-filters select {
+    width: 100%;
+    grid-area: project;
+    min-width: 0;
+  }
+  .act-filters [data-reset] {
+    grid-area: reset;
+    padding-inline: 8px;
+  }
+  .act-period {
+    grid-area: period;
+    margin: 0;
+  }
+  .act-period button {
+    min-width: 56px;
+  }
+}
+@media (max-width: 520px) {
+  .act-filters {
+    grid-template-columns: minmax(122px, 1fr) minmax(0, 0.74fr) auto;
+    grid-template-areas: 'period period reset' 'date project project';
+  }
+  .act-filters label span {
+    position: absolute;
+    overflow: hidden;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
+  .act-filters input[name='date'],
+  .act-filters select {
+    font-size: 14px;
+    padding: 6px;
+  }
+  .act-filters [data-reset] {
+    padding-inline: 3px;
+  }
+}
+@media (max-width: 350px) {
+  .act-filters {
+    padding-inline: 8px;
+    gap: 8px;
+  }
+  .act-filters select {
+    font-size: 13px;
+  }
+}
+@media (max-width: 900px) {
+  .act-event,
+  .act-empty {
+    scroll-margin-bottom: calc(88px + env(safe-area-inset-bottom));
+  }
+}

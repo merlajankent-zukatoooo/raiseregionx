@@ -71,12 +71,17 @@
   ];
   const letterSamples = [
     ['Invitation', 'DOST Region X', 'Technology transfer roundtable', 'Liza Go'],
-    ['Memorandum', 'Department of Agriculture X', 'Enterprise assessment schedule', 'Ramon Te'],
-    ['Letter', 'Central Mindanao University', 'Incubator site visit', 'Leo Cruz'],
-    ['Invitation', 'Bukidnon State University', 'Research communication forum', 'Pia Tan'],
-    ['Memorandum', 'RAISE Secretariat', 'Patent mapping workshop', 'Eric Sy'],
+    ['Letter', 'Central Mindanao University', 'Strategic planning workshop', 'Ramon Te', 'Outgoing'],
+    ['Letter', 'LGU Malaybalay', 'Incubator site visit', 'Leo Cruz'],
+    ['Invitation', 'Bukidnon State University', 'Research communication forum', 'Pia Tan', 'Outgoing'],
+    [
+      'Memorandum',
+      'University of Science and Technology of Southern Philippines',
+      'Patent mapping workshop',
+      'Eric Sy',
+    ],
     ['Letter', 'DTI Misamis Oriental', 'Regional trade fair', 'Ella Lim'],
-    ['Invitation', 'USTP', 'Startup mentoring clinic', 'Ian Lee'],
+    ['Invitation', 'USTP', 'Startup mentoring clinic', 'Ian Lee', 'Outgoing'],
     ['Memorandum', 'DOST-PCAARRD', 'Reporting guidelines', 'Rita Yu'],
   ];
 
@@ -97,29 +102,39 @@
     link: 'https://drive.google.com/drive/u/0/search?q=' + encodeURIComponent(title),
     status: i === 6 || i === 7 ? 'Closed' : 'Open',
   })));
-  const letters = (R.state.communications ??= letterSamples.map(([type, from, subject, name], i) => {
-    const date = day(-i);
-    const logged = ['08:30', '11:05', '14:15', '09:50'][i % 4];
-    return {
-      id: i + 1,
-      owner: ownerAt(i),
-      type,
-      from,
-      subject,
-      logged,
-      date,
-      control: 'RX-' + date.slice(0, 4) + '-0' + (46 - i),
-      mode: i % 3 ? 'Email' : 'Courier',
-      activity: day(10 - i),
-      confirm: day(8 - i),
-      contact: name + ' • ' + name.toLowerCase().replace(' ', '.') + '@example.org',
-      to: userName(ownerAt(i)),
-      received: date + 'T' + logged,
-      status: i < 5 ? 'Awaiting action' : 'Completed',
-      action: ['Confirmed booth booking', 'Assigned two mentors', 'Circulated to team'][i - 5] || '',
-      acted: i < 5 ? '' : day(1 - i) + 'T11:00',
-    };
-  }));
+  const letters = (R.state.communications ??= letterSamples.map(
+    ([type, partner, subject, name, direction = 'Incoming'], i) => {
+      const date = day(-i);
+      const logged = ['08:30', '11:05', '14:15', '09:50'][i % 4];
+      return {
+        id: i + 1,
+        owner: ownerAt(i),
+        type,
+        direction,
+        from: direction === 'Outgoing' ? 'RAISE Region X' : partner,
+        remarks:
+          ['Awaiting speaker list', 'Follow up on venue availability', 'Site inspection requested'][i] ||
+          '',
+        subject,
+        logged,
+        date,
+        control: 'RX-' + date.slice(0, 4) + '-0' + (46 - i),
+        mode: i % 3 ? 'Email' : 'Courier',
+        activity: day(10 - i),
+        confirm: day(8 - i),
+        contact: name + ' • ' + name.toLowerCase().replace(' ', '.') + '@example.org',
+        to: direction === 'Outgoing' ? partner : userName(ownerAt(i)),
+        received: date + 'T' + logged,
+        status: i < 5 ? 'Awaiting action' : 'Completed',
+        action: ['Confirmed booth booking', 'Assigned two mentors', 'Circulated to team'][i - 5] || '',
+        acted: i < 5 ? '' : day(1 - i) + 'T11:00',
+      };
+    },
+  ));
+  // Preserve saved correspondence from before the direction field was introduced.
+  letters.forEach((row) => {
+    row.direction ??= /^\s*RAISE\b/i.test(row.from) ? 'Outgoing' : 'Incoming';
+  });
   R.openCount = () => requests.filter((r) => r.status === 'Open').length;
   R.awaitingCount = () => letters.filter((r) => r.status === 'Awaiting action').length;
 
@@ -131,10 +146,11 @@
       ['link', 'Google Link', 'url'],
       ['owner', 'Focal Person'],
       ['date', 'Date Added', 'date'],
-      ['notes', 'Notes/Remarks', 'textarea'],
+      ['notes', 'Notes / Remarks', 'textarea'],
     ],
     communications: [
       ['id', 'No.'],
+      ['direction', 'Direction'],
       ['subject', 'Subject'],
       ['control', 'Control No.'],
       ['date', 'Date', 'date'],
@@ -147,9 +163,10 @@
       ['contact', 'Contact Person with # / Email'],
       ['confirm', 'Date to Confirm', 'date'],
       ['to', 'To'],
-      ['received', 'Timestamp', 'datetime-local'],
+      ['received', 'Logged timestamp', 'datetime-local'],
       ['action', 'Actions Taken', 'textarea'],
-      ['acted', 'Timestamp', 'datetime-local'],
+      ['remarks', 'Remarks', 'textarea'],
+      ['acted', 'Action timestamp', 'datetime-local'],
       ['owner', 'Focal Person'],
     ],
   };
@@ -172,6 +189,16 @@
     const name = (row) => (isRequest ? row.title : row.subject);
     const statuses = isRequest ? ['Open', 'Closed'] : ['Awaiting action', 'Completed'];
     const columns = fields[key];
+    const summary = isRequest
+      ? columns
+      : [
+          ['subject', 'Subject'],
+          ['direction', 'From / To'],
+          ['date', 'Date'],
+          ['owner', 'Project'],
+          ['scan', 'Scanned Copy'],
+        ];
+    const directions = ['Incoming', 'Outgoing'];
 
     function value(row, [field, label, type]) {
       const v = row[field];
@@ -198,21 +225,33 @@
 
     function tableRow(row) {
       const manage = R.canEdit(row.owner);
-      const cells = columns
+      const cells = summary
         .map((col) => {
           const [field, label] = col;
+          if (field === 'direction') {
+            const outgoing = row.direction === 'Outgoing';
+            return `<td class="col-direction">
+              <span class="reg-direction ${outgoing ? 'outgoing' : ''}">${icon(outgoing ? 'send' : 'inbox', 14)} ${esc(row.direction)}</span>
+              <div>${outgoing ? 'To' : 'From'} ${esc(outgoing ? row.to : row.from)}</div>
+            </td>`;
+          }
+          if (field === 'date' && !isRequest) {
+            return `<td class="col-date" data-label="Date">${format(row.date)}<span class="reg-secondary">${esc(row.control)}</span></td>`;
+          }
           const main = field === 'title' || field === 'subject';
           const text = main
             ? `
           <button class="reg-title" data-op="detail">${esc(name(row))}</button>
+          ${!isRequest ? `<span class="reg-secondary">${esc(row.type)} · ${esc(row.mode)}</span>` : ''}
           ${row.description ? `<p>${esc(row.description)}</p>` : ''}
           <span class="reg-tag ${row.status === statuses[1] ? 'done' : ''}">${esc(row.status)}</span>
-          ${row.pending ? '<span class="reg-tag pending">Pending deletion</span>' : ''}`
+          ${row.pending ? '<span class="reg-tag pending">Pending deletion</span>' : ''}
+          ${!isRequest && row.remarks ? `<p class="reg-remarks">Remarks · ${esc(row.remarks)}</p>` : ''}`
             : value(row, col);
           return `<td class="col-${field}" data-label="${label}">${text}</td>`;
         })
         .join('');
-      return `<tr data-id="${row.id}">${cells}<td class="col-buttons">
+      return `<tr data-id="${Number(row.id)}">${cells}<td class="col-buttons">
         ${actionButton('detail', 'View details', 'eye')}
         ${manage ? actionButton('edit', 'Edit ' + item, 'pencil') : ''}
         ${manage && !row.pending ? actionButton('delete', 'Request deletion', 'trash-2') : ''}
@@ -222,70 +261,288 @@
 
     R.views[key] = () => {
       const statusesList = [...statuses, 'Pending deletion'];
+      const choices = (values) => options(values.map((v) => [v, v]));
+      const metrics = [
+        ['received', 'Received this month', 'inbox', { direction: 'Incoming', period: 'month' }],
+        ['sent', 'Sent this month', 'send', { direction: 'Outgoing', period: 'month' }],
+        ['awaiting', 'Awaiting action', 'file-clock', { status: 'Awaiting action' }],
+        ['completed', 'Completed', 'circle-check', { status: 'Completed' }],
+      ];
       R.main.innerHTML = `
         <div class="page-head">
           <div><h1>${title}</h1><p>${isRequest ? 'Track submissions and updates from each focal person.' : 'Monitor correspondence, scanned documents and follow-up actions.'}</p></div>
           ${R.user ? `<button class="btn primary" id="reg-add">${icon('plus', 18)} Add ${item}</button>` : ''}
         </div>
+        ${
+          isRequest
+            ? '<div id="drive-register"></div>'
+            : `<section class="reg-kpis" aria-label="Filter by communication totals">
+            ${metrics
+              .map(
+                ([id, label, symbol]) => `<button class="panel" data-kpi="${id}" aria-pressed="false">
+              <span class="reg-kpi-icon">${icon(symbol, 22)}</span><span><b></b>${label}</span>
+            </button>`,
+              )
+              .join('')}
+          </section>`
+        }
         <section class="panel register">
-          <div class="reg-filters">
-            <label>${icon('search', 18)}<input type="search" aria-label="Search ${title}" placeholder="Search ${title.toLowerCase()}…"></label>
-            <select aria-label="Filter by focal person"><option value="">All focal persons</option>${options(owners)}</select>
-            <select aria-label="Filter by status"><option value="">All statuses</option>${options(statusesList.map((s) => [s, s]))}</select>
-            <div class="reg-scroll-buttons">
-              ${actionButton('left', 'Scroll left', 'chevron-left')}${actionButton('right', 'Scroll right', 'chevron-right')}
+          ${
+            isRequest
+              ? ''
+              : `<div class="reg-tabs" role="group" aria-label="Direction">
+            ${['', ...directions].map((d) => `<button data-direction="${d}">${d || 'All'} <span></span></button>`).join('')}
+          </div>`
+          }
+          <form class="reg-filters" autocomplete="off">
+            <div class="reg-search">
+              ${icon('search', 18)}
+              <input name="query" type="search" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="reg-results" aria-label="Search ${title}" placeholder="Search ${title.toLowerCase()}…">
+              <div id="reg-results" class="reg-suggestions panel" role="listbox" aria-label="Matching records" hidden></div>
             </div>
-          </div>
-          <div class="reg-scroll" tabindex="0" role="region" aria-label="${title}">
-            <table><thead><tr>${columns.map(([field, label]) => `<th class="col-${field}" scope="col">${label}</th>`).join('')}<th class="col-buttons" scope="col">Actions</th></tr></thead>
+            <select name="project" aria-label="Filter by project"><option value="">All projects</option>${options(owners)}</select>
+            <select name="status" aria-label="Filter by status"><option value="">All statuses</option>${choices(statusesList)}</select>
+            ${
+              isRequest
+                ? ''
+                : `
+              <select name="mode" aria-label="Filter by mode"></select>
+              <select name="type" aria-label="Filter by document type"></select>`
+            }
+            <select name="period" aria-label="Filter by date">
+              <option value="">All dates</option>
+              <option value="date">Specific date</option>
+              <option value="week">Week</option>
+              <option value="month">Month</option>
+              <option value="range">Custom range</option>
+            </select>
+            <button type="button" class="reg-reset">${icon('rotate-ccw', 15)} Reset</button>
+            <div class="reg-dates" hidden>
+              <label><span></span><input type="date" name="start"></label>
+              <label>To<input type="date" name="end"></label>
+            </div>
+          </form>
+          <div class="reg-scroll" role="region" aria-label="${title}">
+            <table><thead><tr>${summary.map(([field, label]) => `<th class="col-${field}" scope="col">${label}</th>`).join('')}<th class="col-buttons" scope="col">Actions</th></tr></thead>
             <tbody></tbody></table>
           </div>
           <div class="reg-count" role="status"></div>
         </section>`;
       const panel = R.main.querySelector('.register');
       const scroller = panel.querySelector('.reg-scroll');
-      const [owner, status] = panel.querySelectorAll('select');
+      const filters = panel.querySelector('.reg-filters');
+      const { project, status, period, start, end, mode, type, query } = filters.elements;
+      const dates = panel.querySelector('.reg-dates');
+      const suggestions = panel.querySelector('.reg-suggestions');
+      const cards = R.main.querySelectorAll('[data-kpi]');
+      let direction = '';
       if (R.reviewPending === key) {
         status.value = 'Pending deletion';
         R.reviewPending = null;
       }
-      const search = panel.querySelector('input');
-      const arrows = panel.querySelector('.reg-scroll-buttons');
-      const updateScroll = () => {
-        const overflow = scroller.scrollWidth - scroller.clientWidth;
-        arrows.hidden = overflow < 2;
-        arrows.firstElementChild.disabled = scroller.scrollLeft < 1;
-        arrows.lastElementChild.disabled = scroller.scrollLeft >= overflow - 1;
-      };
-      function refresh() {
-        const q = search.value.trim().toLowerCase();
-        const filtered = rows.filter(
+
+      function dateRange() {
+        if (!period.value) return ['', ''];
+        if (period.value === 'range') return [start.value, end.value];
+        if (!start.value) return ['', ''];
+        if (period.value === 'week') {
+          const date = new Date(start.value + 'T00:00:00');
+          const monday = R.addDays(date, -((date.getDay() + 6) % 7));
+          return [R.dateKey(monday), R.dateKey(R.addDays(monday, 6))];
+        }
+        if (period.value === 'month') {
+          const date = new Date(start.value.slice(0, 7) + '-01T00:00:00');
+          date.setMonth(date.getMonth() + 1, 0);
+          return [start.value.slice(0, 7) + '-01', R.dateKey(date)];
+        }
+        return [start.value, start.value];
+      }
+
+      function changePeriod() {
+        dates.hidden = !period.value;
+        const custom = period.value === 'range';
+        end.parentElement.hidden = !custom;
+        start.type = period.value === 'month' ? 'month' : 'date';
+        if (start.type === 'text') start.type = 'date';
+        dates.querySelector('span').textContent =
+          {
+            date: 'Date',
+            week: 'Week of',
+            month: start.type === 'month' ? 'Month' : 'Month of',
+            range: 'From',
+          }[period.value] || '';
+        start.value = custom || !period.value ? '' : day(0).slice(0, start.type === 'month' ? 7 : 10);
+        end.value = '';
+      }
+
+      function clearFilters() {
+        filters.reset();
+        direction = '';
+        changePeriod();
+        hideSuggestions();
+      }
+
+      function updateOptions(control, label) {
+        const previous = control.value;
+        const values = [...new Set(rows.map((row) => row[control.name]))].filter(Boolean).sort();
+        control.innerHTML = `<option value="">${label}</option>` + choices(values);
+        if (values.includes(previous)) control.value = previous;
+      }
+
+      function filterRows() {
+        const [min, max] = dateRange();
+        const q = query.value.trim().toLowerCase();
+        return rows.filter(
           (row) =>
-            (!owner.value || owner.value === row.owner) &&
+            (!direction || direction === row.direction) &&
+            (!project.value || project.value === row.owner) &&
             (!status.value ||
               (status.value === 'Pending deletion' ? row.pending : status.value === row.status)) &&
+            (!mode?.value || mode.value === row.mode) &&
+            (!type?.value || type.value === row.type) &&
+            (!min || row.date >= min) &&
+            (!max || row.date <= max) &&
             [userName(row.owner), row.scan?.name, ...Object.values(row)]
               .join(' ')
               .toLowerCase()
               .includes(q),
         );
-        panel.querySelector('tbody').innerHTML = filtered.map(tableRow).join('');
-        panel.querySelector('.reg-count').textContent = filtered.length
-          ? `Showing ${filtered.length} of ${rows.length} ${item}${rows.length === 1 ? '' : 's'}`
-          : 'No matching records';
-        updateScroll();
       }
-      search.oninput = owner.onchange = status.onchange = refresh;
-      scroller.onscroll = updateScroll;
-      const resize = new ResizeObserver(() => {
-        if (panel.isConnected) updateScroll();
-        else resize.disconnect();
+
+      function refresh() {
+        if (!isRequest) {
+          updateOptions(mode, 'All modes');
+          updateOptions(type, 'All types');
+          const month = day(0).slice(0, 7);
+          cards.forEach((button, i) => {
+            const preset = metrics[i][3];
+            const count = rows.filter((row) =>
+              preset.direction
+                ? row.direction === preset.direction && row.date.startsWith(month)
+                : row.status === preset.status,
+            ).length;
+            button.querySelector('b').textContent = count;
+            const active =
+              direction === (preset.direction || '') &&
+              status.value === (preset.status || '') &&
+              period.value === (preset.period || '') &&
+              (!preset.period || start.value.startsWith(month)) &&
+              !project.value &&
+              !mode.value &&
+              !type.value &&
+              !query.value;
+            button.setAttribute('aria-pressed', active);
+          });
+          panel.querySelectorAll('[data-direction]').forEach((button) => {
+            const value = button.dataset.direction;
+            button.setAttribute('aria-pressed', direction === value);
+            button.querySelector('span').textContent = rows.filter(
+              (row) => !value || row.direction === value,
+            ).length;
+          });
+        }
+        const matches = filterRows();
+        panel.querySelector('tbody').innerHTML = matches.map(tableRow).join('');
+        panel.querySelector('.reg-count').textContent =
+          start.value && end.value && start.value > end.value
+            ? 'Choose an end date on or after the start date.'
+            : matches.length
+              ? `Showing ${matches.length} of ${rows.length} ${item}${rows.length === 1 ? '' : 's'}`
+              : 'No matching records';
+        return matches;
+      }
+
+      panel.querySelectorAll('[data-direction]').forEach((button) => {
+        button.onclick = () => {
+          direction = button.dataset.direction;
+          refresh();
+        };
       });
-      resize.observe(scroller);
-      arrows.onclick = (e) => {
-        const btn = e.target.closest('button');
-        if (btn)
-          scroller.scrollBy({ left: (btn.dataset.op === 'left' ? -1 : 1) * scroller.clientWidth * 0.6 });
+      cards.forEach((button, i) => {
+        button.onclick = () => {
+          const active = button.getAttribute('aria-pressed') === 'true';
+          clearFilters();
+          if (!active) {
+            const preset = metrics[i][3];
+            direction = preset.direction || '';
+            status.value = preset.status || '';
+            period.value = preset.period || '';
+            changePeriod();
+          }
+          refresh();
+        };
+      });
+      filters.onchange = (e) => {
+        if (e.target === period) changePeriod();
+        if (e.target !== query) refresh();
+      };
+      filters.querySelector('.reg-reset').onclick = () => {
+        clearFilters();
+        refresh();
+      };
+      filters.onsubmit = (e) => {
+        e.preventDefault();
+        hideSuggestions();
+      };
+
+      let active = -1;
+      function hideSuggestions() {
+        active = -1;
+        query.removeAttribute('aria-activedescendant');
+        query.setAttribute('aria-expanded', 'false');
+        suggestions.hidden = true;
+      }
+      function suggest(matches) {
+        hideSuggestions();
+        if (!matches.length || !query.value.trim()) return;
+        suggestions.innerHTML = matches
+          .slice(0, 6)
+          .map(
+            (row, i) =>
+              `<div role="option" aria-selected="false" id="reg-match-${i}">
+            <b>${esc(name(row))}</b><span>${esc(userName(row.owner))} · ${format(row.date)}</span>
+          </div>`,
+          )
+          .join('');
+        suggestions.hidden = false;
+        query.setAttribute('aria-expanded', 'true');
+      }
+      function choose(option) {
+        query.value = option.querySelector('b').textContent;
+        hideSuggestions();
+        refresh();
+      }
+      suggestions.onmousedown = (e) => e.preventDefault();
+      suggestions.onclick = (e) => {
+        const option = e.target.closest('[role=option]');
+        if (option) choose(option);
+      };
+      query.onblur = hideSuggestions;
+      query.onfocus = () => suggest(filterRows());
+      query.oninput = () => suggest(refresh());
+      query.onkeydown = (e) => {
+        if (suggestions.hidden) return;
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          hideSuggestions();
+        } else if (e.key === 'Enter' && active >= 0) {
+          e.preventDefault();
+          choose(suggestions.children[active]);
+        } else if (['ArrowDown', 'ArrowUp'].includes(e.key)) {
+          e.preventDefault();
+          const items = suggestions.children;
+          if (active >= 0) items[active].setAttribute('aria-selected', 'false');
+          const down = e.key === 'ArrowDown';
+          active =
+            active < 0
+              ? down
+                ? 0
+                : items.length - 1
+              : (active + (down ? 1 : -1) + items.length) % items.length;
+          items[active].setAttribute('aria-selected', 'true');
+          items[active].scrollIntoView({ block: 'nearest' });
+          query.setAttribute('aria-activedescendant', items[active].id);
+        }
       };
 
       function bindRows(container) {
@@ -320,12 +577,16 @@
       const add = R.main.querySelector('#reg-add');
       if (add) add.onclick = () => edit();
       refresh();
+      if (isRequest) {
+        R.refreshRequests = refresh;
+        R.drive?.mount();
+      }
 
       function detail(row) {
         const canManage = R.canEdit(row.owner);
         const dialog = R.modal(
           name(row),
-          `<div class="reg-detail" data-id="${row.id}">
+          `<div class="reg-detail" data-id="${Number(row.id)}">
           <span class="reg-tag">${esc(row.status)}</span>
           ${row.pending ? `<p class="reg-purpose">Pending deletion · ${esc(row.pending.reason)}</p>` : ''}
           <dl>${columns.map((col) => `<dt>${col[1]}</dt><dd>${value(row, col)}</dd>`).join('')}
@@ -359,6 +620,9 @@
           received: R.dateKey(now) + 'T' + clock,
           owner: R.isAdmin() ? teams[0].id : R.user.id,
           status: statuses[0],
+          direction: direction || 'Incoming',
+          from: direction === 'Outgoing' ? 'RAISE Region X' : '',
+          to: direction === 'Outgoing' ? '' : 'RAISE Region X',
         };
         const formFields = [
           ['owner', 'Focal Person'],
@@ -370,8 +634,11 @@
           formFields.splice(3, 0, ['description', 'Description', 'textarea']);
         }
         const renderField = ([field, label, type = 'text']) => {
-          if (field === 'owner' || field === 'status') {
-            const choices = field === 'owner' ? owners : statuses.map((s) => [s, s]);
+          if (['owner', 'status', 'direction'].includes(field)) {
+            const choices =
+              field === 'owner'
+                ? owners
+                : (field === 'direction' ? directions : statuses).map((s) => [s, s]);
             return `<label>${label}<select name="${field}" ${field === 'owner' && !R.isAdmin() ? 'disabled' : ''}>
               ${options(choices, obj[field])}</select></label>`;
           }
@@ -384,13 +651,12 @@
             'received',
             'action',
             'acted',
+            'remarks',
           ].includes(field);
           const attr = `name="${field}" ${optional ? '' : 'required'}`;
           const full = ['title', 'subject', 'link', 'contact'].includes(field) || type === 'textarea';
           const val = esc(obj[field] || '');
-          const prompt =
-            field === 'received' ? 'Received timestamp' : field === 'acted' ? 'Action timestamp' : label;
-          return `<label ${full ? 'class="reg-wide"' : ''}>${prompt}${optional ? ' (optional)' : ''}
+          return `<label ${full ? 'class="reg-wide"' : ''}>${label}${optional ? ' (optional)' : ''}
             ${
               type === 'textarea'
                 ? `<textarea ${attr} maxlength="1200" rows="2">${val}</textarea>`
@@ -410,6 +676,12 @@
         );
         const form = dialog.querySelector('.reg-form');
         form.querySelector('[type=button]').onclick = () => R.close();
+        if (!isRequest) {
+          const { from, to, direction } = form.elements;
+          direction.onchange = () => {
+            [from.value, to.value] = [to.value, from.value];
+          };
+        }
         form.oninput = (e) => e.target.setCustomValidity('');
         form.onsubmit = (e) => {
           e.preventDefault();
@@ -429,13 +701,14 @@
             !form.reportValidity() ||
             !teams.some((u) => u.id === data.owner) ||
             !R.canEdit(data.owner) ||
-            !statuses.includes(data.status)
+            !statuses.includes(data.status) ||
+            (!isRequest && !directions.includes(data.direction))
           )
             return;
           if (row) Object.assign(row, data);
           else {
             rows.unshift({ id: Math.max(0, ...rows.map((r) => r.id)) + 1, ...data });
-            search.value = status.value = owner.value = '';
+            clearFilters();
           }
           finish(row ? 'Changes saved' : 'Record added');
         };
@@ -499,7 +772,8 @@
         R.refreshTools();
         R.close();
         refresh();
-        if (saved) R.toast(message);
+        if (isRequest) R.drive?.changed(message);
+        if (saved && (!isRequest || !R.drive?.connected)) R.toast(message);
         return saved;
       }
 

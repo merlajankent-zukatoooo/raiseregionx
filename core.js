@@ -28,6 +28,7 @@
     isAdmin: () => R.user?.id === 'admin',
     canEdit: (owner) => !!R.user && (R.user.id === owner || R.isAdmin()),
     setUser(account) {
+      if (R.drive && !R.drive.disconnect()) return false;
       R.user = account;
       try {
         if (account) sessionStorage.setItem('raise-user', account.id);
@@ -35,10 +36,14 @@
       } catch {}
       R.close();
       R.render();
+      return true;
     },
     save() {
       try {
-        localStorage.setItem(key, JSON.stringify(state));
+        localStorage.setItem(
+          key,
+          JSON.stringify(R.drive?.connected ? { ...state, requests: R.drive.localRequests } : state),
+        );
         return true;
       } catch {
         R.toast('Storage unavailable. Changes may only last on this page.');

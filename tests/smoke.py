@@ -1,4 +1,5 @@
 """Run with python tests/smoke.py after installing Python Playwright and Chromium."""
+from datetime import datetime, timezone
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -12,13 +13,112 @@ ROOT = Path(__file__).resolve().parents[1]
 TABLES = [("requests", "title"), ("communications", "subject")]
 
 
+def check_register(page, press, section):
+    find = page.locator
+    rows = find("tbody tr")
+    period = find(".reg-filters [name=period]")
+    start = find(".reg-filters [name=start]")
+
+    def row_ids():
+        return set(rows.evaluate_all("rows => rows.map(row => Number(row.dataset.id))"))
+
+    original = row_ids()
+    assert len(original) >= 6
+    assert find(".reg-scroll").evaluate("el => el.scrollWidth <= el.clientWidth")
+
+    # Demo rows are dated one day apart. March 1 falls on a Sunday.
+    period.select_option("date")
+    start.fill("2026-03-03")
+    assert row_ids() == {2}
+    period.select_option("week")
+    start.fill("2026-03-04")
+    assert row_ids() == {1, 2, 3}
+    period.select_option("month")
+    start.fill("2026-02")
+    assert row_ids() == original - {1, 2, 3, 4}
+    start.fill("2026-03")
+    assert row_ids() == {1, 2, 3, 4}
+    find(".reg-filters [name=project]").select_option("iptbm")
+    assert row_ids() == {1}
+    press(".reg-reset")
+    assert row_ids() == original
+    period.select_option("range")
+    start.fill("2026-03-02")
+    find(".reg-filters [name=end]").fill("2026-03-03")
+    assert row_ids() == {2, 3}
+    press(".reg-reset")
+
+    first_title = find(".reg-title").first.inner_text()
+    query = find(".reg-filters [name=query]")
+    query.fill(first_title[:-1])
+    press(".reg-suggestions [role=option]:first-child")
+    expect(query).to_have_value(first_title)
+    expect(rows).to_have_count(1)
+    press(".reg-reset")
+    if section == "communications":
+        press('[data-direction="Outgoing"]')
+        assert row_ids() == {2, 4, 7}
+        press('[data-direction="Incoming"]')
+        assert row_ids() == original - {2, 4, 7}
+        press('[data-kpi="sent"]')
+        assert row_ids() == {2, 4}
+        press('[data-kpi="received"]')
+        assert row_ids() == {1, 3}
+        find(".reg-filters [name=mode]").select_option("Courier")
+        find(".reg-filters [name=type]").select_option("Invitation")
+        assert row_ids() == {1}
+        press('[data-kpi="completed"]')
+        assert row_ids() == {6, 7, 8}
+        press(".reg-reset")
+        assert row_ids() == original
+
+
+def check_calendar(page, press, mobile):
+    find = page.locator
+    project = find(".act-filters [name=project]")
+    date = find(".act-filters [name=date]")
+    events = find(".act-side .act-event")
+    day = '[data-day="2026-03-03"]'
+    title = "Patent mapping workshop"
+
+    expect(events).to_have_count(6)
+    if not mobile:
+        find(day).hover()
+        preview = find(".act-preview")
+        expect(preview).to_be_visible()
+        expect(preview).to_contain_text(title)
+        page.keyboard.press("Escape")
+        expect(preview).to_be_hidden()
+    press(day)
+    expect(find(day)).to_have_attribute("aria-pressed", "true")
+    expect(find(".act-month .act-event")).to_contain_text(title)
+    expect(date).to_have_value("2026-03-03")
+    press('[data-period="day"]')
+    expect(events).to_contain_text(title)
+    date.fill("2026-03-04")
+    expect(events).to_contain_text("Incubator site visit")
+    project.select_option("iptbm")
+    expect(events).to_have_count(0)
+    press('[data-period="week"]')
+    expect(events).to_contain_text(title)
+    press('[data-period="month"]')
+    expect(events).to_have_count(2)
+    expect(events.last).to_contain_text("IP portfolio review")
+    project.select_option("")
+    press('[data-period="week"]')
+    expect(events).to_have_count(6)
+
+
 def check(browser, mobile, url):
     context = browser.new_context(
         viewport={"width": 390, "height": 844} if mobile else {"width": 1366, "height": 900},
         is_mobile=mobile,
         has_touch=mobile,
+        timezone_id="Asia/Manila",
     )
     page = context.new_page()
+    # Wednesday during a week and month that began on different dates.
+    page.clock.set_fixed_time(datetime(2026, 3, 4, 4, tzinfo=timezone.utc))
     page.set_default_timeout(5000)
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
@@ -69,11 +169,12 @@ def check(browser, mobile, url):
     for section, _ in TABLES:
         go(section)
         expect(find("tbody tr").first).to_be_visible()
-        assert find("tbody tr").count() >= 6
+        check_register(page, press, section)
         expect(find("#reg-add, [data-op=edit], [data-op=delete], input[type=file]")).to_have_count(0)
     go("activities")
     expect(page.get_by_text("Add activity")).to_have_count(0)
     expect(find(".act-person").first).to_be_visible()
+    check_calendar(page, press, mobile)
     press('[aria-label="Next week"]')
     expect(find(".act-summary")).to_contain_text("this week")
     press("[data-today]")
@@ -122,6 +223,9 @@ def check(browser, mobile, url):
         press(row + " [data-op=edit]")
         expect(find(".reg-form [name=owner]")).to_be_disabled()
         find(f'.reg-form [name={field}]').fill("Revised <record>")
+        if section == "communications":
+            find(".reg-form [name=direction]").select_option("Outgoing")
+            find(".reg-form [name=remarks]").fill("Confirmed <delivery>")
         press(".reg-form .primary")
         expect(find(row + " .reg-title")).to_have_text("Revised <record>")
         if section == "communications":
@@ -131,6 +235,11 @@ def check(browser, mobile, url):
             )
             expect(find(row + " [data-op=download]")).to_have_text("sample.txt")
             page.reload()
+            press('[data-direction="Outgoing"]')
+            press(row + " [data-op=edit]")
+            expect(find(".reg-form [name=direction]")).to_have_value("Outgoing")
+            expect(find(".reg-form [name=remarks]")).to_have_value("Confirmed <delivery>")
+            press('[aria-label="Close dialog"]')
             with page.expect_download() as result:
                 press(row + " [data-op=download]")
             assert result.value.path().read_bytes() == sample

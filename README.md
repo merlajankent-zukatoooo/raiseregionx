@@ -25,15 +25,16 @@ Start as a read-only guest. Choose **Sign in**, select a demo username and enter
 | km | Regional KM focal person |
 
 - **Home** shows this month's announcements and a Monday–Sunday agenda. Select a count to open its section. The month menu filters announcements by focal person. Sign in to post announcements or select one to edit it if you own it.
-- **Data Requests** and **Communications** support search, filters, status changes and record details. Use horizontal scroll for the full communication log on desktop or open a record on mobile. Demo Google links search Drive by title. Replace them with real Google links when testing.
-- **Activities** shows a calendar, the selected day, a weekly summary and travel assignments. Select a day or use the arrow keys while a day is focused.
+- **Data Requests** supports search suggestions and filters by project, status, date, week, month or custom range. Each regional focal team represents a project. Demo links open Google Drive searches. [Connect a shared Google Sheet](drive/README.md) to save requests in the team's Drive folder.
+- **Communications** separates incoming and outgoing correspondence. Select a total to filter by monthly receipts, monthly dispatches, pending actions or completed work. Filter by mode and document type alongside date and project. Open the subject or the eye icon for all fields, including remarks. Older correspondence from RAISE is categorized as outgoing. Review and edit directions if needed.
+- **Activities** supports day, week, month, date and project selection. Hover or focus a date to preview activities. Tap a date to see the list on a phone. The agenda and travel summaries follow your filters.
 - **Chat** has five text-only rooms. Choose the back arrow on phones to see conversations. Enter sends a message and Shift+Enter inserts a line break.
 
 Focal persons manage records owned by their team. To try approval, sign in as `iptbm`, request deletion of the IP portfolio inventory, enter a reason, then switch to `admin`. Open notifications or filter by **Pending deletion** and use **Review deletion**. Only the Superadmin can approve or decline. The same process applies to communications.
 
 ## Prototype data
 
-Use synthetic data only. The demo credentials and permission checks run on the client. Anyone with access to the site can read the demo data. The active account uses session storage. Records, chat and read status use local storage. Uploaded scans use IndexedDB. Changes stay in one browser profile and origin. Use a single tab to avoid competing changes. To reset, clear the site's stored data and reload. A real multi-user deployment would require server authentication, authorization and shared persistence.
+Use synthetic data in the local demo. The demo credentials and permission checks run on the client. Anyone with access to the site can read the demo data. The active account uses session storage. Records, chat and read status use local storage. Uploaded scans use IndexedDB. Local changes stay in one browser profile and origin. The optional shared Data Requests register uses separate role keys and server-side permission checks. Use a single tab to avoid competing changes. To reset, clear the site's stored data and reload. A real multi-user deployment would require server authentication, authorization and shared persistence.
 
 ## Publish on GitHub Pages
 
@@ -49,9 +50,11 @@ With Python 3 and Playwright, run the following in a virtual environment.
 python -m pip install playwright
 python -m playwright install chromium
 python tests/smoke.py
+python tests/drive_ui.py
+node --test tests/drive-server.cjs
 ```
 
-The test starts an isolated static server and uses fresh desktop and mobile Chromium contexts. It checks menus, reduced motion, calendar navigation, permissions, file persistence, deletion approval and chat.
+Drive tests simulate Apps Script and Google APIs. The server tests require Node.js 18 or newer. Each browser test starts an isolated static server and uses fresh desktop and mobile Chromium contexts. It checks menus, reduced motion, calendar navigation, permissions, file persistence, deletion approval and chat.
 
 ## Source and credits
 
