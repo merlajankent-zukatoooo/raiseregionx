@@ -169,7 +169,14 @@ def check(browser, mobile, url):
         node.tap() if mobile else node.click()
 
     def go(section):
-        press(f'nav a[href="#{section}"]')
+        if mobile:
+            press("#mobile-menu")
+            expect(find("#mobile-nav-dialog")).to_be_visible()
+            press(f'.drawer-links a[href="#{section}"]')
+            expect(find("#mobile-nav-dialog")).not_to_be_visible()
+            expect(find("#mobile-menu")).to_have_attribute("aria-expanded", "false")
+        else:
+            press(f'nav a[href="#{section}"]')
         expect(find('nav [aria-current]')).to_have_attribute("href", "#" + section)
         assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), section
 
