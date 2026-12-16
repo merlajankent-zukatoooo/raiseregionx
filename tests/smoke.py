@@ -37,8 +37,8 @@ def check_register(page, press, section):
     press(previous)
     assert row_ids() == first
     if section == "requests":
-        expect(find(".data-tabs a")).to_have_count(3)
-        for route in ["requests", "submissions", "bank"]:
+        expect(find(".data-tabs a")).to_have_count(4)
+        for route in ["requests", "submissions", "bank", "trainings"]:
             expect(find(f'.data-tabs a[href="#{route}"]')).to_be_visible()
         expect(find(".col-due").first).to_be_visible()
         expect(find(".col-due").first).to_contain_text("Mar 7")
