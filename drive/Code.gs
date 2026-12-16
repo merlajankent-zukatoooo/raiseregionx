@@ -1,8 +1,10 @@
 // Standalone Apps Script. Run setup once as the owner before deploying doPost.
 const FOLDER_ID = '1AqcqVqkVDENY8TAihe4WNWZPX1x1p9b6';
 const TAB = 'Data Requests';
-const PROJECTS = ['iptbm', 'atbi', 'abh', 'km'];
-const USERS = ['admin', ...PROJECTS];
+const CMU = ['iptbm', 'atbi', 'abh', 'km'];
+const CMI = ['msu-naawan-iptbm', 'msu-naawan-atbi', 'msu-iit-iptbm', 'ustp-claveria-iptbm'];
+const PROJECTS = [...CMU, ...CMI];
+const USERS = ['admin', ...CMU];
 const PREVIOUS_HEADERS = ['ID', 'Project', 'Title', 'Description', 'Remarks', 'Date added', 'Google link',
   'Status', 'Deletion requested by', 'Purpose of deletion'];
 const HEADERS = [...PREVIOUS_HEADERS, 'Due date', 'Submissions'];
@@ -134,7 +136,7 @@ function cells_(r) {
 }
 
 function visible_(row, user, today) {
-  return row.owner === user || !row.due || row.due >= today;
+  return row.owner === user || (user === 'admin' && CMI.includes(row.owner)) || !row.due || row.due >= today;
 }
 
 function snapshot_(allRows, user, today) {
@@ -143,7 +145,7 @@ function snapshot_(allRows, user, today) {
   // The version changes if a visible request expires between reading and writing.
   const digest = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,
     JSON.stringify([nextId, rows.map(cells_)]), Utilities.Charset.UTF_8);
-  return { ok: true, schema: 2, nextId, version: Utilities.base64EncodeWebSafe(digest), rows };
+  return { ok: true, schema: 2, groupedProjects: true, nextId, version: Utilities.base64EncodeWebSafe(digest), rows };
 }
 
 function date_(value) {
@@ -158,8 +160,9 @@ function valid_(rows) {
     typeof v === 'string' && v.length <= max && (optional || !!v.trim());
   const google = /^https:\/\/(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)*google\.com(?:[/?#][^\s\\]*)?$/i;
   const link = value => text(value, 300) && google.test(value);
-  const submission = item => item && Object.keys(item).length === 5 && text(item.title, 160)
-    && link(item.link) && USERS.includes(item.user) && date_(item.date) && typeof item.approved === 'boolean';
+  const submission = item => item && (Object.keys(item).length === 5 || (Object.keys(item).length === 6 && PROJECTS.includes(item.project))) && text(item.title, 160)
+    && link(item.link) && USERS.includes(item.user) && date_(item.date) && typeof item.approved === 'boolean'
+    && (item.project === undefined || PROJECTS.includes(item.project));
   return Array.isArray(rows) && rows.every(row => {
     if (!row || !Number.isSafeInteger(row.id) || row.id < 1 || seen.has(row.id)) return false;
     seen.add(row.id);
@@ -180,11 +183,12 @@ function submissionsAllowed_(user, old, row) {
   const added = after.length - before.length;
   if (added < 0 || added > 1) return false;
   if (added && (old.status !== 'Open' || row.status !== 'Open' || old.pending || row.pending
-      || after[before.length].user !== user || after[before.length].approved)) return false;
+      || after[before.length].user !== user || after[before.length].approved
+      || (after[before.length].project !== undefined && user !== 'admin' && after[before.length].project !== user))) return false;
   return before.every((item, index) => {
     const next = after[index];
     if (item.user !== next.user || item.date !== next.date || item.title !== next.title
-        || item.link !== next.link) return false;
+        || item.link !== next.link || item.project !== next.project) return false;
     return item.approved === next.approved ||
       (!added && !item.approved && (old.owner === user || user === 'admin'));
   });
