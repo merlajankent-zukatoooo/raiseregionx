@@ -32,3 +32,9 @@ Keep direct spreadsheet and folder access restricted to trusted administrators. 
 4. **Disconnect**, sign out, switch accounts or reload the browser to return to the local demo. Shared rows and keys are held in page memory only. Demo records are never bulk uploaded.
 
 Manage rows from the website. Leave the tab name, columns and header row intact. To replace a key, remove just that user's KEY property, save and run **setup** again. Keep the SHEET_ID property. When updating Code.gs, use **Deploy → Manage deployments → Edit → New version** to keep the existing URL. GitHub Pages updates do not redeploy Apps Script.
+
+## Consortium project grouping and reporting checklist
+
+The Data workspace groups the original four CMU project IDs and four additional CMI project IDs. Existing account IDs and access keys are unchanged. CMI requests are assigned and maintained by the administrator; no new CMI sign-in accounts are created. The administrator retains access to CMI requests after their deadlines. Deploy the updated Code.gs as a new version of the existing web app to accept CMI request ownership and optional submitting-project metadata. Until that upgrade, the website continues to support the earlier shared register and disables CMI request assignment while connected.
+
+The ten-report checklist is intentionally separate from the shared request sheet. Its links, notes and approval states are stored locally per browser. Approved checklist reports appear in the local Data Bank; report records are not synchronized to Google Drive or other browsers. Do not use demo sign-ins as secure access control.
