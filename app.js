@@ -29,8 +29,8 @@
   };
   R.render = () => {
     const hash = location.hash.slice(1);
-    const page = Object.hasOwn(pages, hash) || ['submissions', 'bank'].includes(hash) ? hash : 'home';
-    const section = ['submissions', 'bank'].includes(page) ? 'requests' : page;
+    const page = Object.hasOwn(pages, hash) || ['submissions', 'bank', 'trainings'].includes(hash) ? hash : 'home';
+    const section = ['submissions', 'bank', 'trainings'].includes(page) ? 'requests' : page;
     document.title = pages[section][0] + ' | RAISE Region X';
     for (const a of nav.children) {
       if (a.hash === '#' + section) a.setAttribute('aria-current', 'page');
