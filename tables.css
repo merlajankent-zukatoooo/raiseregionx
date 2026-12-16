@@ -1,0 +1,345 @@
+.register {
+  overflow: hidden;
+}
+.reg-filters,
+.reg-filters label,
+.reg-actions,
+.reg-scroll-buttons:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.reg-filters {
+  padding: 20px;
+}
+.reg-filters label {
+  position: relative;
+  flex: 1;
+  max-width: 370px;
+  margin-right: auto;
+}
+.reg-filters label svg {
+  position: absolute;
+  left: 13px;
+  color: var(--muted);
+  pointer-events: none;
+}
+.reg-filters label input[type='search'] {
+  padding-left: 40px;
+}
+.reg-filters select[aria-label] {
+  width: auto;
+}
+.reg-scroll-buttons:not([hidden]) {
+  gap: 4px;
+}
+.reg-scroll-buttons .icon-btn {
+  border: 1px solid var(--line);
+}
+.reg-scroll-buttons .icon-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.reg-scroll {
+  overflow-x: auto;
+  scrollbar-color: #a3bdb0 var(--soft);
+}
+.register table {
+  width: 100%;
+  border-spacing: 0;
+  font-size: 13px;
+  text-align: left;
+  line-height: 1.45;
+}
+.register :is(td, th) {
+  background: white;
+  padding: 16px;
+  border-bottom: 1px solid var(--line);
+  min-width: 140px;
+  max-width: 240px;
+  overflow-wrap: anywhere;
+}
+.register th {
+  padding-block: 13px;
+  background: #f5f8f6;
+  color: #4c6359;
+  font-weight: 650;
+  border-top: 1px solid var(--line);
+  white-space: nowrap;
+}
+.register .col-id {
+  min-width: 52px;
+  padding-right: 0;
+  color: var(--muted);
+}
+.register :is(.col-title, .col-subject) {
+  min-width: 240px;
+  max-width: 320px;
+}
+.register .col-buttons {
+  min-width: 0;
+  width: 1%;
+  white-space: nowrap;
+  text-align: center;
+  position: sticky;
+  right: 0;
+  border-left: 1px solid var(--line);
+  padding-inline: 8px;
+}
+.register .col-buttons .icon-btn {
+  color: var(--green);
+  vertical-align: middle;
+}
+.register .col-buttons [data-op='delete'] {
+  color: #aa493e;
+}
+@media (min-width: 901px) {
+  .register tr:hover td {
+    background: #fbfcfb;
+  }
+}
+.reg-title {
+  display: block;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.35;
+  text-align: left;
+  padding: 0;
+  overflow-wrap: anywhere;
+}
+.reg-title:hover,
+.reg-link:hover {
+  color: var(--green);
+  text-decoration: underline;
+}
+.register td p {
+  color: var(--muted);
+  margin-top: 5px;
+}
+.reg-tag {
+  display: inline-block;
+  color: var(--green);
+  background: var(--soft);
+  border-radius: 6px;
+  font-size: 12px;
+  padding: 3px 8px;
+  font-weight: 650;
+  margin: 7px 5px 0 0;
+}
+.reg-tag.pending {
+  color: #99453d;
+  background: #fff1ed;
+}
+.reg-tag.done {
+  color: var(--muted);
+  background: #f0f2f2;
+}
+.reg-link,
+.reg-upload {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--green);
+  font-weight: 650;
+  text-decoration: none;
+  padding: 0;
+  min-height: 36px;
+  font-size: 13px;
+  text-align: left;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.reg-link svg {
+  flex: none;
+}
+.reg-attachment {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+.reg-upload {
+  position: relative;
+  padding-inline: 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  cursor: pointer;
+  overflow: hidden;
+}
+.reg-upload input[type='file'] {
+  opacity: 0;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+}
+.reg-upload:focus-within,
+.reg-upload:hover {
+  background: var(--soft);
+  border-color: var(--green);
+}
+.reg-count {
+  font-size: 13px;
+  color: var(--muted);
+  padding: 18px 20px;
+}
+.reg-form,
+.reg-detail dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.reg-wide {
+  grid-column: 1/-1;
+}
+.reg-form label,
+.reg-delete label {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 650;
+  align-content: end;
+  min-width: 0;
+}
+.reg-form :is(input, textarea, select),
+.reg-delete textarea {
+  font-weight: 400;
+  min-width: 0;
+}
+.reg-actions {
+  justify-content: flex-end;
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+.reg-detail dl {
+  grid-template-columns: 35% 1fr;
+  gap: 0;
+  font-size: 14px;
+}
+.reg-detail :is(dt, dd) {
+  border-bottom: 1px solid var(--line);
+  padding-block: 10px;
+  margin: 0;
+  overflow-wrap: anywhere;
+  align-content: center;
+}
+.reg-detail dt {
+  color: var(--muted);
+  padding-right: 10px;
+  font-size: 13px;
+}
+.reg-delete {
+  display: grid;
+  gap: 14px;
+  overflow-wrap: anywhere;
+}
+.reg-purpose {
+  padding: 12px;
+  background: #fff5df;
+  color: #76551b;
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 900px) {
+  .reg-filters {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    padding: 16px;
+  }
+  .reg-filters label {
+    grid-column: 1/-1;
+    width: 100%;
+    max-width: none;
+  }
+  .reg-scroll-buttons:not([hidden]) {
+    display: none;
+  }
+  .reg-filters select[aria-label] {
+    min-width: 0;
+    font-size: 13px;
+    padding-inline: 7px;
+  }
+  .reg-scroll table,
+  .reg-scroll tbody {
+    display: block;
+  }
+  .reg-scroll thead,
+  .reg-scroll td {
+    display: none;
+  }
+  .reg-scroll tr {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    border-top: 1px solid var(--line);
+    padding: 16px;
+    gap: 8px;
+  }
+  .reg-scroll
+    td:is(
+      .col-title,
+      .col-subject,
+      .col-link,
+      .col-scan,
+      .col-buttons,
+      .col-date,
+      .col-owner,
+      .col-notes,
+      .col-control
+    ) {
+    display: block;
+    min-width: 0;
+    max-width: none;
+    border: 0;
+    position: static;
+    width: auto;
+    padding: 0;
+    grid-column: 1/-1;
+    background: none;
+  }
+  .reg-scroll .col-buttons {
+    justify-self: end;
+    order: 3;
+  }
+  .reg-scroll td:is(.col-link, .col-scan) {
+    order: 2;
+  }
+  .reg-scroll td:is(.col-link, .col-scan, .col-buttons) {
+    grid-column: auto;
+  }
+  .reg-scroll td:is(.col-date, .col-owner, .col-control, .col-notes)::before {
+    content: attr(data-label) ' · ';
+    color: var(--muted);
+  }
+  .reg-title {
+    font-size: 16px;
+  }
+  .reg-scroll .reg-link,
+  .reg-scroll .reg-upload,
+  .reg-scroll .icon-btn {
+    min-height: 44px;
+  }
+  .reg-count {
+    border-top: 1px solid var(--line);
+  }
+}
+@media (max-width: 550px) {
+  .reg-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .reg-actions .btn {
+    flex: 1;
+    padding-inline: 8px;
+    font-size: 13px;
+  }
+  .reg-scroll .col-buttons .icon-btn {
+    width: 40px;
+  }
+  .reg-form :is(input, textarea, select),
+  .reg-delete textarea,
+  .reg-filters input {
+    font-size: 16px;
+  }
+}
