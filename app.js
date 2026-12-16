@@ -5,6 +5,7 @@
   const pages = {
     home: ['Home', 'house'],
     requests: ['Data', 'clipboard-list'],
+    scoreboard: ['Scoreboard', 'clipboard-list'],
     activities: ['Activities', 'calendar-days'],
     communications: ['Communications', 'mail'],
     chat: ['Chat', 'messages-square'],
