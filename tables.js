@@ -153,6 +153,11 @@
  R.communicationAttention=()=>R.state.communications.filter(needs);
 })(R);
   const C=R.comms;
+  let scanTip=null,scanAnchor=null,scanVersion=0,scanURL='';
+  function hideScanTip(){scanVersion++;scanAnchor?.removeAttribute('aria-describedby');scanAnchor=null;if(scanURL){URL.revokeObjectURL(scanURL);scanURL=''}scanTip?.remove();scanTip=null}
+  function placeScanTip(){if(!scanTip||!scanAnchor)return;const a=scanAnchor.getBoundingClientRect(),b=scanTip.getBoundingClientRect();scanTip.style.left=Math.max(8,Math.min(a.left,innerWidth-b.width-8))+'px';scanTip.style.top=Math.max(8,a.bottom+b.height+10<innerHeight?a.bottom+6:a.top-b.height-6)+'px'}
+  async function showScanTip(row,anchor){if(!row?.scan||scanAnchor===anchor)return;hideScanTip();scanAnchor=anchor;const ticket=scanVersion,scan=row.scan;scanTip=document.createElement('aside');scanTip.className='comm-scan-tip';scanTip.setAttribute('role','tooltip');scanTip.id='comm-scan-tip';anchor.setAttribute('aria-describedby','comm-scan-tip');scanTip.innerHTML=`<strong>Scanned Copy Preview</strong><p>${esc(scan.name)}</p><small>${esc(row.control||'')} · ${esc(userName(row.owner))}</small><div class="comm-tip-content">Loading local scan…</div>`;document.body.append(scanTip);placeScanTip();try{const file=await scans('get',scan.id);if(ticket!==scanVersion||!scanTip||!anchor.isConnected)return;if(!file)throw Error();const body=scanTip.querySelector('.comm-tip-content');body.textContent='';if(/^image\/(png|jpeg|webp|gif|bmp|avif)$/.test(file.type)){scanURL=URL.createObjectURL(file);const img=document.createElement('img');img.alt=scan.name;img.src=scanURL;img.onload=placeScanTip;img.onerror=()=>{if(ticket===scanVersion)body.textContent='Image preview unavailable.'};body.append(img)}else body.textContent=file.type==='application/pdf'?'PDF attached. Open preview or download to view.':'Document attached. Download original to view.';const meta=document.createElement('small');meta.textContent=Math.ceil(file.size/1024)+' KB'+(scan.uploadedAt?' · '+scan.uploadedAt.replace('T',' ')+' PHT':'');body.append(meta);placeScanTip()}catch{if(ticket===scanVersion&&scanTip){scanTip.querySelector('.comm-tip-content').textContent='Local file unavailable.';placeScanTip()}}}
+  document.addEventListener('keydown',e=>{if(e.key==='Escape')hideScanTip()});window.addEventListener('scroll',hideScanTip,true);window.addEventListener('resize',hideScanTip);window.addEventListener('hashchange',hideScanTip);
   R.awaitingCount = () => letters.filter(r => r.status !== 'Completed').length;
 
   // One schema drives the table headers, detail view and edit forms.
@@ -508,6 +513,7 @@
         pagination.querySelector('span').textContent = `Page ${page} of ${pages}`;
         const offset = (page - 1) * pageSize;
         const pageRows = matches.slice(offset, offset + pageSize);
+        if(!isRequest)hideScanTip();
         panel.querySelector('tbody').innerHTML = pageRows.map(tableRow).join('');
         panel.querySelector('.reg-count').textContent =
           start.value && end.value && start.value > end.value
@@ -632,6 +638,7 @@
               if(!isRequest&&canManage(row))edit(row,true);
               break;
             case 'preview':
+              hideScanTip();
               if(!isRequest)preview(row);
               break;
             case 'edit':
@@ -648,6 +655,7 @@
               break;
           }
         };
+        if(!isRequest){const show=e=>{const b=e.target.closest('.comm-scan-preview');if(b&&container.contains(b))showScanTip(rowOf(b),b)};const hide=e=>{if(scanAnchor&&container.contains(scanAnchor)&&!scanAnchor.contains(e.relatedTarget))hideScanTip()};container.addEventListener('pointerover',e=>{if(e.pointerType!=='touch')show(e)});container.addEventListener('pointerout',hide);container.addEventListener('focusin',show);container.addEventListener('focusout',hide);}
         container.onchange = (e) => {
           if (e.target.type === 'file' && e.target.files.length) upload(rowOf(e.target), e.target);
         };
@@ -667,9 +675,9 @@
         const dialog = R.modal(
           name(row),
           `<div class="reg-detail" data-id="${Number(row.id)}">
-          <span class="reg-tag">${esc(row.status)}</span>
+          <span class="reg-tag">${esc(isRequest?row.status:C.label(row.status))}</span>
           ${row.pending ? `<p class="reg-purpose">Pending deletion · ${esc(row.pending.reason)}</p>` : ''}
-          <dl>${columns.map((col) => `<dt>${col[1]}</dt><dd>${value(row, col)}</dd>`).join('')}
+          <dl>${columns.map((col) => `<dt>${col[1]}</dt><dd>${value(row, col)}</dd>`).join('')}${!isRequest&&row.remarksUpdatedAt?`<dt>Remarks updated</dt><dd>${esc(row.remarksUpdatedAt.replace('T',' '))} PHT</dd>`:''}
           ${row.description ? `<dt>Description</dt><dd>${esc(row.description)}</dd>` : ''}</dl>
           ${
             canManage(row)
@@ -793,7 +801,7 @@
               'Only the assigned focal person can save a request with a past deadline.',
             );
           }
-          if(!isRequest){const control=form.elements.control;if(rows.some(r=>r!==row&&r.control===data.control))control.setCustomValidity('Reference number is already in use.');data.actionApplied=form.elements.actionApplied.checked;const changed=!row||String(row.remarks||'')!==data.remarks||String(row.action||'')!==data.action||Boolean(row.actionApplied)!==data.actionApplied;if(changed&&(data.remarks||data.action||data.actionApplied))data.remarksUpdatedAt=C.stamp();else if(row?.remarksUpdatedAt)data.remarksUpdatedAt=row.remarksUpdatedAt;if(changed&&data.actionApplied&&data.action&&!data.acted)data.acted=C.stamp();}
+          if(!isRequest){const control=form.elements.control;if(rows.some(r=>r!==row&&r.control===data.control))control.setCustomValidity('Reference number is already in use.');data.actionApplied=form.elements.actionApplied.checked;const changed=!row||String(row.remarks||'')!==data.remarks||String(row.action||'')!==data.action||Boolean(row.actionApplied)!==data.actionApplied;if(changed&&(data.remarks||data.action||data.actionApplied))data.remarksUpdatedAt=C.stamp();else if(row?.remarksUpdatedAt)data.remarksUpdatedAt=row.remarksUpdatedAt;if(changed&&data.actionApplied&&!data.acted)data.acted=C.stamp();}
           if (
             !form.reportValidity() ||
             !(isRequest ? R.canAssignDataProject(data.owner) : R.dataProjects.some((u) => u.id === data.owner)) ||
