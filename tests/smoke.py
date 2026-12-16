@@ -204,7 +204,7 @@ def check(browser, mobile, url):
         press(".reg-reset")
 
     page.goto(url)
-    expect(find("nav a")).to_have_count(5)
+    expect(find("nav a")).to_have_count(6)
     expect(find('nav a[href="#requests"]')).to_have_text("Data")
     expect(find(".notice").first).to_be_visible()
     press('[aria-label="Notifications"]')
