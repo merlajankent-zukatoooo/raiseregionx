@@ -217,7 +217,7 @@
           return time(row.date, v);
         case 'link':
           return validLink(v)
-            ? `<a class="reg-link" href="${esc(v)}" target="_blank" rel="noopener noreferrer">Google Drive ${icon('external-link', 14)}</a>`
+            ? `<a class="reg-link" href="${esc(v)}" target="_blank" rel="noopener noreferrer">Google Drive ${icon('external-link', 14)}</a>${R.copyLinkButton(v)}`
             : '—';
         case 'scan':
           return `<div class="reg-attachment">
@@ -347,7 +347,7 @@
             <tbody></tbody></table>
           </div>
           <div class="reg-footer">
-            <div class="reg-count" role="status"></div>
+            <div class="reg-count-wrap"><div class="reg-count" role="status" aria-live="polite"></div><button type="button" class="filter-clear reg-clear" hidden>Clear filters</button></div>
             <div class="reg-pages" role="group" aria-label="${title} pages">
               ${actionButton('previous', 'Previous page', 'chevron-left')}
               <span></span>
@@ -481,6 +481,7 @@
           });
         }
         const matches = filterRows();
+        panel.querySelector('.reg-clear').hidden = !query.value && !project.value && !status.value && !period.value && !direction && !mode?.value && !type?.value;
         const pages = Math.max(1, Math.ceil(matches.length / pageSize));
         page = Math.max(1, Math.min(targetPage, pages));
         previous.disabled = page === 1;
@@ -494,8 +495,8 @@
           start.value && end.value && start.value > end.value
             ? 'Choose an end date on or after the start date.'
             : matches.length
-              ? `Showing ${offset + 1}–${offset + pageRows.length} of ${matches.length} ${item}${matches.length === 1 ? '' : 's'}`
-              : 'No matching records';
+              ? `Showing ${offset + 1}–${offset + pageRows.length} of ${matches.length} matching ${item}${matches.length === 1 ? '' : 's'} · ${rows.filter(canView).length} total`
+              : `0 of ${rows.filter(canView).length} records match`;
         return matches;
       }
 
@@ -527,6 +528,7 @@
         clearFilters();
         refresh();
       };
+      panel.querySelector('.reg-clear').onclick = () => { clearFilters(); refresh(); query.focus(); };
       filters.onsubmit = (e) => {
         e.preventDefault();
         hideSuggestions();
