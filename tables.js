@@ -137,7 +137,23 @@
     row.direction ??= /^\s*RAISE\b/i.test(row.from) ? 'Outgoing' : 'Incoming';
   });
   R.openCount = () => requests.filter((r) => R.canViewRequest(r) && r.status === 'Open').length;
-  R.awaitingCount = () => letters.filter((r) => r.status === 'Awaiting action').length;
+  (function installCommsRules(R){
+ const states=['Awaiting action','Pending','Action Required','For Confirmation','Completed'];
+ const types=['Invitation','Letter','Memorandum','Endorsement','Advisory','Agreement / MOA','Notice of Meeting','Request for Quotation','Transmittal','Voucher / Liquidation'];
+ const modes=['Courier','Email','Hand-delivered'];
+ const label=s=>s==='Awaiting action'?'Pending':s;
+ const applied=r=>!!(r.status==='Completed'||r.actionApplied||String(r.remarks||'').trim()||String(r.action||'').trim());
+ const needs=r=>!applied(r)&&states.includes(r.status);
+ const overdue=(r,date,today=R.manilaDay())=>!!date&&date<today&&!applied(r);
+ const matchesStatus=(r,status)=>status==='Pending'||status==='Awaiting action'?['Pending','Awaiting action'].includes(r.status):r.status===status;
+ const dateMatches=(r,field,min,max)=>{if(!min&&!max)return true;if(min&&max&&min>max)return false;const values=field==='any'?[r.date,r.activity,r.confirm]:[r[field]||''];return values.some(d=>!!d&&(!min||d>=min)&&(!max||d<=max))};
+ const stamp=()=>{const p=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Manila',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date()).map(v=>[v.type,v.value]));return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`};
+ const nextCode=rows=>{const year=R.manilaDay().slice(0,4),used=new Set(rows.map(r=>r.control));let n=1;while(used.has(`RX-${year}-${String(n).padStart(3,'0')}`))n++;return `RX-${year}-${String(n).padStart(3,'0')}`};
+ R.comms={states,types,modes,label,applied,needs,overdue,matchesStatus,dateMatches,stamp,nextCode};
+ R.communicationAttention=()=>R.state.communications.filter(needs);
+})(R);
+  const C=R.comms;
+  R.awaitingCount = () => letters.filter(r => r.status !== 'Completed').length;
 
   // One schema drives the table headers, detail view and edit forms.
   const fields = {
@@ -193,18 +209,18 @@
     const canSubmit = (row) =>
       isRequest && R.user && canView(row) && row.status === 'Open' && !row.pending;
     const name = (row) => (isRequest ? row.title : row.subject);
-    const statuses = isRequest ? ['Open', 'Closed'] : ['Awaiting action', 'Completed'];
+    const statuses = isRequest ? ['Open', 'Closed'] : C.states;
     const columns = fields[key];
     const summary = isRequest
       ? columns
           .filter(([field]) => field !== 'due')
           .map((col) => (col[0] === 'date' ? ['date', 'Dates'] : col))
       : [
-          ['subject', 'Subject'],
-          ['direction', 'From / To'],
-          ['date', 'Dates'],
-          ['owner', 'Project'],
+          ['subject', 'Subject & Counterparty'],
+          ['owner', 'Project & Type'],
+          ['date', 'Dates & Status'],
           ['scan', 'Scanned Copy'],
+          ['remarks', 'Remarks & Action Status'],
         ];
     const directions = ['Incoming', 'Outgoing'];
 
@@ -221,11 +237,12 @@
             : '—';
         case 'scan':
           return `<div class="reg-attachment">
-          ${v ? `<button class="reg-link" data-op="download">${icon('download', 15)} ${esc(v.name)}</button>` : ''}
+          ${v ? `<button class="reg-link comm-scan-preview" data-op="preview">${icon('eye', 15)} ${esc(v.name)}</button><button class="reg-link" data-op="download">${icon('download', 15)} Download</button>` : ''}
           ${R.canEdit(row.owner) ? `<label class="reg-upload">${icon('upload', 15)} ${v ? 'Replace' : 'Upload'}<input type="file" aria-label="Upload scanned copy for ${esc(name(row))}"></label>` : v ? '' : '—'}
           </div>`;
       }
       if (!v) return '—';
+      if (!isRequest && field === 'status') return esc(C.label(v));
       if (type === 'date') return format(v);
       if (type === 'datetime-local') return format(new Date(v)) + ' · ' + time(...v.split('T'));
       return esc(v);
@@ -233,6 +250,7 @@
 
     function tableRow(row) {
       const manage = canManage(row);
+      if(!isRequest){const done=C.applied(row),out=row.direction==='Outgoing';const dateLine=(key,label)=>`<div class="comm-date-line ${C.overdue(row,row[key])?'comm-overdue':''}"><span>${label}</span> ${row[key]?format(row[key]):'—'}</div>`;return `<tr data-id="${Number(row.id)}"><td class="col-subject" data-label="Subject"><span class="comm-reference">${esc(row.control)}</span><span class="reg-direction ${out?'outgoing':''}">${icon(out?'send':'inbox',14)} ${esc(row.direction)} · ${esc(row.mode)}</span><button class="reg-title" data-op="detail">${esc(row.subject)}</button><p>${out?'To':'From'} ${esc(out?row.to:row.from)}</p>${row.pending?'<span class="reg-tag pending">Pending deletion</span>':''}</td><td class="col-owner" data-label="Project"><strong>${esc(userName(row.owner))}</strong><span class="reg-secondary">${esc(row.type)}</span></td><td class="col-date" data-label="Dates">${dateLine('date','Logged')}${dateLine('activity','Activity')}${dateLine('confirm','Confirm by')}<span class="comm-status ${row.status==='Completed'?'complete':row.status==='Action Required'?'required':row.status==='For Confirmation'?'confirmation':'pending'}">${esc(C.label(row.status))}</span></td><td class="col-scan" data-label="Scanned copy">${value(row,['scan'])}</td><td class="col-remarks" data-label="Remarks & action"><div class="comm-remarks ${done?'applied':'needed'}"><div class="comm-remarks-head"><strong>${done?'Action / Remarks Applied':'Action Needed'}</strong>${manage?`<button class="filter-clear" data-op="${done?'edit':'apply'}">${done?'Edit':'Apply Action'}</button>`:''}</div><p>${esc(row.remarks||'No remarks recorded yet.')}</p>${row.action?`<p>Action: ${esc(row.action)}</p>`:''}${row.remarksUpdatedAt?`<small>Remarks updated: ${esc(row.remarksUpdatedAt.replace('T',' '))} PHT</small>`:''}${row.acted?`<small>Action time: ${esc(row.acted.replace('T',' '))}</small>`:''}</div></td><td class="col-buttons">${actionButton('detail','View details','eye')}${manage?actionButton('edit','Edit communication','pencil'):''}${manage&&!row.pending?actionButton('delete','Request deletion','trash-2'):''}${row.pending&&R.isAdmin()?actionButton('review','Review deletion','check'):''}</td></tr>`;}
       const cells = summary
         .map((col) => {
           const [field, label] = col;
@@ -280,23 +298,25 @@
     }
 
     R.views[key] = () => {
-      const statusesList = [...statuses, 'Pending deletion'];
-      const choices = (values) => options(values.map((v) => [v, v]));
+      const statusesList = [...(isRequest?statuses:statuses.filter(s=>s!=='Pending')), 'Pending deletion'];
+      const choices = (values) => options(values.map((v) => [v, !isRequest?C.label(v):v]));
       const metrics = [
-        ['received', 'Received this month', 'inbox', { direction: 'Incoming', period: 'month' }],
-        ['sent', 'Sent this month', 'send', { direction: 'Outgoing', period: 'month' }],
-        ['awaiting', 'Awaiting action', 'file-clock', { status: 'Awaiting action' }],
-        ['completed', 'Completed', 'circle-check', { status: 'Completed' }],
+        ['total','Total Logged','inbox',{}],
+        ['awaiting','Pending','file-clock',{status:'Awaiting action'}],
+        ['required','Action Required','bell',{status:'Action Required'}],
+        ['confirmation','For Confirmation','file-clock',{status:'For Confirmation'}],
+        ['completed','Completed','circle-check',{status:'Completed'}],
       ];
       R.main.innerHTML = `
         ${
           isRequest
             ? R.dataHeader('requests') + '<div id="drive-register"></div>'
             : `<div class="page-head">
-                 <div><h1>${title}</h1><p>Monitor correspondence, scanned documents and follow-up actions.</p></div>
-                 ${R.user ? `<button class="btn primary" id="reg-add">${icon('plus', 18)} Add ${item}</button>` : ''}
+                 <div><h1>${title}</h1><p>Track incoming and outgoing correspondence, remarks timestamps, scanned copies and follow-up actions across CMU &amp; CMI projects.</p></div>
+                 ${R.user ? `<button class="btn primary" id="reg-add">${icon('plus', 18)} Log Communication</button>` : ''}
                </div>
-               <section class="reg-kpis" aria-label="Filter by communication totals">
+               <section id="comm-attention" class="comm-attention" aria-label="Actions needing attention"></section>
+               <section class="reg-kpis comm-kpis" aria-label="Filter by communication totals">
             ${metrics
               .map(
                 ([id, label, symbol]) => `<button class="panel" data-kpi="${id}" aria-pressed="false">
@@ -306,7 +326,7 @@
               .join('')}
           </section>`
         }
-        <section class="panel register">
+        <section class="panel register ${isRequest?'':'comm-register'}">
           ${
             isRequest
               ? ''
@@ -320,14 +340,14 @@
               <input name="query" type="search" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="reg-results" aria-label="Search ${title}" placeholder="Search ${title.toLowerCase()}…">
               <div id="reg-results" class="reg-suggestions panel" role="listbox" aria-label="Matching records" hidden></div>
             </div>
-            <select name="project" aria-label="Filter by project"><option value="">All projects</option>${isRequest ? R.projectOptions() : options(owners)}</select>
+            <select name="project" aria-label="Filter by project"><option value="">All projects</option>${R.projectOptions()}</select>
             <select name="status" aria-label="Filter by status"><option value="">All statuses</option>${choices(statusesList)}</select>
             ${
               isRequest
                 ? ''
                 : `
               <select name="mode" aria-label="Filter by mode"></select>
-              <select name="type" aria-label="Filter by document type"></select>`
+              <select name="type" aria-label="Filter by document type"></select><select name="dateTarget" aria-label="Date field to match"><option value="any">Any date (logged / activity / confirm)</option><option value="date">Date logged</option><option value="activity">Activity date</option><option value="confirm">Confirm by date</option></select>`
             }
             <select name="period" aria-label="Filter by date">
               <option value="">All dates</option>
@@ -358,7 +378,7 @@
       const panel = R.main.querySelector('.register');
       const scroller = panel.querySelector('.reg-scroll');
       const filters = panel.querySelector('.reg-filters');
-      const { project, status, period, start, end, mode, type, query } = filters.elements;
+      const { project, status, period, start, end, mode, type, query, dateTarget } = filters.elements;
       const dates = panel.querySelector('.reg-dates');
       const suggestions = panel.querySelector('.reg-suggestions');
       const cards = R.main.querySelectorAll('[data-kpi]');
@@ -422,7 +442,7 @@
 
       function updateOptions(control, label) {
         const previous = control.value;
-        const values = [...new Set(rows.map((row) => row[control.name]))].filter(Boolean).sort();
+        const values = [...new Set([...(control.name==='type'?C.types:control.name==='mode'?C.modes:[]),...rows.map((row) => row[control.name])])].filter(Boolean).sort();
         control.innerHTML = `<option value="">${label}</option>` + choices(values);
         if (values.includes(previous)) control.value = previous;
       }
@@ -436,11 +456,10 @@
             (!direction || direction === row.direction) &&
             (!project.value || project.value === row.owner) &&
             (!status.value ||
-              (status.value === 'Pending deletion' ? row.pending : status.value === row.status)) &&
+              (status.value === 'Pending deletion' ? row.pending : isRequest?status.value === row.status:C.matchesStatus(row,status.value))) &&
             (!mode?.value || mode.value === row.mode) &&
             (!type?.value || type.value === row.type) &&
-            (!min || row.date >= min) &&
-            (!max || row.date <= max) &&
+            (isRequest?(!min||row.date>=min)&&(!max||row.date<=max):C.dateMatches(row,dateTarget.value,min,max)) &&
             [userName(row.owner), row.scan?.name, ...Object.values(row)]
               .join(' ')
               .toLowerCase()
@@ -452,13 +471,12 @@
         if (!isRequest) {
           updateOptions(mode, 'All modes');
           updateOptions(type, 'All types');
+          drawAttention();
           const month = day(0).slice(0, 7);
           cards.forEach((button, i) => {
             const preset = metrics[i][3];
             const count = rows.filter((row) =>
-              preset.direction
-                ? row.direction === preset.direction && row.date.startsWith(month)
-                : row.status === preset.status,
+              !preset.status || C.matchesStatus(row,preset.status),
             ).length;
             button.querySelector('b').textContent = count;
             const active =
@@ -481,7 +499,7 @@
           });
         }
         const matches = filterRows();
-        panel.querySelector('.reg-clear').hidden = !query.value && !project.value && !status.value && !period.value && !direction && !mode?.value && !type?.value;
+        panel.querySelector('.reg-clear').hidden = !query.value && !project.value && !status.value && !period.value && !direction && !mode?.value && !type?.value && (!dateTarget||dateTarget.value==='any');
         const pages = Math.max(1, Math.ceil(matches.length / pageSize));
         page = Math.max(1, Math.min(targetPage, pages));
         previous.disabled = page === 1;
@@ -595,6 +613,7 @@
         }
       };
 
+      function drawAttention(){const box=R.main.querySelector('#comm-attention');if(!box)return;const pending=rows.filter(C.needs);box.classList.toggle('all-clear',!pending.length);box.innerHTML=`<div class="comm-attention-head"><span class="comm-alert-symbol">${icon(pending.length?'bell':'circle-check',22)}</span><div><strong>Actions Needing Attention</strong> <span class="comm-alert-count">${pending.length} pending</span><p>${pending.length?'Record remarks or follow-up action to clear alerts and overdue highlighting.':'All correspondence has remarks, action or completed status.'}</p></div></div><div class="comm-alert-list">${pending.slice(0,4).map(r=>`<button type="button" class="btn" data-comm-alert="${Number(r.id)}"><span class="comm-reference">${esc(r.control)}</span><span>${esc(r.subject)}</span><strong>${canManage(r)?'Apply':'View'}</strong></button>`).join('')}${pending.length>4?`<span class="comm-more">+${pending.length-4} more</span>`:''}</div>`;box.querySelectorAll('[data-comm-alert]').forEach(b=>b.onclick=()=>{const r=rows.find(r=>r.id===Number(b.dataset.commAlert));if(r){if(canManage(r))edit(r,true);else detail(r)}})}
       function bindRows(container) {
         const rowOf = (el) =>
           rows.find((row) => canView(row) && row.id === Number(el.closest('[data-id]')?.dataset.id));
@@ -608,6 +627,12 @@
               break;
             case 'submit':
               if (canSubmit(row)) R.submitTo(row);
+              break;
+            case 'apply':
+              if(!isRequest&&canManage(row))edit(row,true);
+              break;
+            case 'preview':
+              if(!isRequest)preview(row);
               break;
             case 'edit':
               edit(row);
@@ -628,6 +653,7 @@
         };
       }
       bindRows(scroller);
+      if(!isRequest)R.openCommunication=id=>{const row=rows.find(r=>r.id===Number(id));if(row){if(canManage(row))edit(row,true);else detail(row)}};
       const add = R.main.querySelector('#reg-add');
       if (add) add.onclick = () => edit();
       refresh();
@@ -664,14 +690,16 @@
         bindRows(dialog.querySelector('.reg-detail'));
       }
 
-      function edit(row) {
+      function edit(row,apply=false) {
         if (!R.user || (row && !canManage(row))) return;
         const now = new Date();
-        const clock = now.toTimeString().slice(0, 5);
+        const stamp=C.stamp();
+        const clock = isRequest?now.toTimeString().slice(0,5):stamp.slice(11);
         const obj = row || {
-          date: R.dateKey(now),
+          date: isRequest?R.dateKey(now):stamp.slice(0,10),
           logged: clock,
-          received: R.dateKey(now) + 'T' + clock,
+          received: isRequest?R.dateKey(now)+'T'+clock:stamp,
+          control: isRequest?'':C.nextCode(rows),
           owner: R.isAdmin() ? teams[0].id : R.user.id,
           status: statuses[0],
           direction: direction || 'Incoming',
@@ -679,7 +707,7 @@
           to: direction === 'Outgoing' ? '' : 'RAISE Region X',
         };
         const formFields = [
-          ['owner', isRequest ? 'Focal unit / project' : 'Focal Person'],
+          ['owner', 'Focal unit / project'],
           ['status', 'Status'],
           ...columns.filter(([f]) => !['id', 'scan', 'owner'].includes(f)),
         ];
@@ -687,15 +715,17 @@
           formFields[2] = ['title', 'Title'];
           formFields.splice(3, 0, ['description', 'Description', 'textarea']);
         }
+        if(!isRequest){formFields.splice(0,formFields.length,...['control','subject','direction','mode','type','owner','from','to','contact','date','logged','received','activity','confirm','status','remarks','action','acted'].map(f=>f==='status'?['status','Status']:f==='owner'?['owner','Focal unit / project']:columns.find(c=>c[0]===f)));}
         const renderField = ([field, label, type = 'text']) => {
           if (['owner', 'status', 'direction'].includes(field)) {
             const choices =
               field === 'owner'
                 ? owners
-                : (field === 'direction' ? directions : statuses).map((s) => [s, s]);
+                : (field === 'direction' ? directions : statuses.filter(s=>isRequest||s!=='Pending')).map((s) => [s,isRequest?s:C.label(s)]);
             return `<label>${label}<select name="${field}" ${field === 'owner' && !R.isAdmin() ? 'disabled' : ''}>
-              ${isRequest && field === 'owner' ? R.projectOptions(obj[field], id => !R.canAssignDataProject(id)) : options(choices, obj[field])}</select>${isRequest && field === 'owner' && R.drive?.connected && !R.drive.groupedProjects ? '<small>CMI editing requires the updated shared register. Disconnect to use local CMI requests.</small>' : ''}</label>`;
+              ${field==='owner'?R.projectOptions(obj[field],id=>isRequest?!R.canAssignDataProject(id):!R.canEdit(id)):options(choices,!isRequest&&field==='status'&&obj[field]==='Pending'?'Awaiting action':obj[field])}</select>${isRequest && field === 'owner' && R.drive?.connected && !R.drive.groupedProjects ? '<small>CMI editing requires the updated shared register. Disconnect to use local CMI requests.</small>' : ''}</label>`;
           }
+          if(!isRequest&&['type','mode'].includes(field)){const choices=[...new Set([...(field==='type'?C.types:C.modes),...rows.map(r=>r[field])])].filter(Boolean);return `<label>${label}<input name="${field}" list="comm-${field}-choices" maxlength="100" required value="${esc(obj[field]|| (field==='type'?'Letter':'Email'))}"><datalist id="comm-${field}-choices">${options(choices.map(v=>[v,v]))}</datalist></label>`}
           const optional = [
             'description',
             'notes',
@@ -718,18 +748,18 @@
             }</label>`;
         };
         const dialog = R.modal(
-          (row ? 'Edit ' : 'Add ') + item,
+          isRequest?(row?'Edit ':'Add ')+item:apply?'Apply Action':row?'Edit Communication':'Log Communication',
           `
-          <form class="reg-form">${formFields.map(renderField).join('')}
+          <form class="reg-form ${isRequest?'':'comm-form'}">${isRequest?formFields.map(renderField).join(''): [ ['Reference & subject',['control','subject']],['Routing, type & counterparty',['direction','mode','type','owner','from','to','contact']],['Dates, status & remarks',['date','logged','received','activity','confirm','status','remarks','action','acted']]].map(([label,keys],i)=>`<fieldset class="comm-form-section reg-wide"><legend>${i+1}. ${label}</legend><div class="comm-fields">${formFields.filter(([f])=>keys.includes(f)).map(renderField).join('')}${i===0&&!row?'<button type="button" class="btn" data-new-code>New reference #</button>':''}${i===2?`<label class="reg-wide comm-action-check"><input type="checkbox" name="actionApplied" ${obj.actionApplied?'checked':''}> Action / follow-up has been applied</label><div class="reg-wide comm-form-preview" role="status"></div>`:''}</div></fieldset>`).join('')}
             <div class="reg-actions reg-wide">
               <button type="button" class="btn">Cancel</button>
               <button class="btn primary">${row ? 'Save changes' : 'Add ' + item}</button>
             </div>
           </form>`,
-          670,
+          isRequest?670:760,
         );
         const form = dialog.querySelector('.reg-form');
-        form.querySelector('[type=button]').onclick = () => R.close();
+        form.querySelector('.reg-actions [type=button]').onclick = () => R.close();
         if (isRequest) {
           const { date, due } = form.elements;
           date.oninput = () => {
@@ -737,10 +767,11 @@
           };
           due.min = date.value;
         } else {
-          const { from, to, direction } = form.elements;
-          direction.onchange = () => {
-            [from.value, to.value] = [to.value, from.value];
-          };
+          const { from,to,direction,control,remarks,action,status,actionApplied }=form.elements;
+          direction.onchange=()=>{[from.value,to.value]=[to.value,from.value]};
+          const codeButton=form.querySelector('[data-new-code]');if(codeButton)codeButton.onclick=()=>{control.value=C.nextCode([...rows,{control:control.value}]);control.setCustomValidity('')};
+          const live=()=>{const draft={status:status.value,remarks:remarks.value,action:action.value,actionApplied:actionApplied.checked};const due=form.elements.confirm.value;const el=form.querySelector('.comm-form-preview');el.textContent=C.applied(draft)?'Action / Remarks Applied · overdue dates will not be highlighted.':C.overdue(draft,due)?'Action Needed · confirm-by date is past due.':'Action Needed · this record will appear in the attention list.';el.classList.toggle('applied',C.applied(draft));};
+          form.addEventListener('input',live);form.addEventListener('change',live);live();if(apply)remarks.focus();
         }
         form.oninput = (e) => e.target.setCustomValidity('');
         form.onsubmit = (e) => {
@@ -762,15 +793,17 @@
               'Only the assigned focal person can save a request with a past deadline.',
             );
           }
+          if(!isRequest){const control=form.elements.control;if(rows.some(r=>r!==row&&r.control===data.control))control.setCustomValidity('Reference number is already in use.');data.actionApplied=form.elements.actionApplied.checked;const changed=!row||String(row.remarks||'')!==data.remarks||String(row.action||'')!==data.action||Boolean(row.actionApplied)!==data.actionApplied;if(changed&&(data.remarks||data.action||data.actionApplied))data.remarksUpdatedAt=C.stamp();else if(row?.remarksUpdatedAt)data.remarksUpdatedAt=row.remarksUpdatedAt;if(changed&&data.actionApplied&&data.action&&!data.acted)data.acted=C.stamp();}
           if (
             !form.reportValidity() ||
-            !(isRequest ? R.canAssignDataProject(data.owner) : teams.some((u) => u.id === data.owner)) ||
+            !(isRequest ? R.canAssignDataProject(data.owner) : R.dataProjects.some((u) => u.id === data.owner)) ||
             !R.canEdit(data.owner) ||
             (isRequest && (!data.due || data.due < data.date || !canView(data))) ||
             !statuses.includes(data.status) ||
             (!isRequest && !directions.includes(data.direction))
           )
             return;
+          const oldRecord=!isRequest&&row?{...row}:null;
           if (row) Object.assign(row, data);
           else {
             const id = (isRequest && R.drive?.nextId) || Math.max(0, ...rows.map((r) => r.id)) + 1;
@@ -778,6 +811,7 @@
             page = 1;
             clearFilters();
           }
+          if(!isRequest){if(!R.save()){if(row){for(const k of Object.keys(row))if(!(k in oldRecord))delete row[k];Object.assign(row,oldRecord)}else rows.shift();return}R.refreshTools();R.close();refresh(page);R.toast(row?'Changes saved':'Communication logged');return}
           finish(row ? 'Changes saved' : 'Record added');
         };
       }
@@ -859,7 +893,7 @@
             await scans('delete', id);
             return;
           }
-          row.scan = { id, name: file.name };
+          row.scan = { id, name: file.name, mimeType:file.type, uploadedAt:C.stamp() };
           if (!R.save()) {
             row.scan = previous;
             await scans('delete', id);
@@ -875,6 +909,7 @@
           input.disabled = false;
         }
       }
+      async function preview(row){if(!row.scan)return;const scan=row.scan;const dialog=R.modal('Scanned Copy Preview',`<p class="comm-reference">${esc(row.control)} · ${esc(row.subject)}</p><p class="comm-preview-name">${esc(scan.name)}</p><div class="comm-preview-content" role="status">Loading local scan…</div><div class="reg-actions"><button class="btn" type="button" data-preview-download>Download original</button></div>`,680);const body=dialog.querySelector('.comm-preview-content');dialog.querySelector('[data-preview-download]').onclick=()=>download(row);try{const file=await scans('get',scan.id);if(!file)throw Error();if(!body.isConnected||!dialog.open)return;body.textContent='';const type=file.type||'';if(/^image\/(png|jpeg|webp|gif|bmp|avif)$/.test(type)){const url=URL.createObjectURL(file),img=document.createElement('img');img.alt=scan.name;img.src=url;img.onload=()=>URL.revokeObjectURL(url);img.onerror=()=>{URL.revokeObjectURL(url);body.textContent='Image preview unavailable. Download the original.'};body.append(img)}else if(type==='application/pdf'){body.textContent='PDF document attached. Download the original to view its contents.'}else body.textContent='Preview unavailable for this file type. Download the original.';const meta=document.createElement('small');meta.textContent=`${Math.ceil(file.size/1024)} KB · ${type||'Document'}`;body.append(meta)}catch{if(body.isConnected)body.textContent='The scanned copy is unavailable in this browser.'}}
       async function download(row) {
         if (!row.scan) return;
         try {
