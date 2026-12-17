@@ -62,3 +62,7 @@ Drive tests simulate Apps Script and Google APIs. The server tests require Node.
 ## Source and credits
 
 `index.html` loads the shared session and dialog helpers from `core.js`, feature modules from `tables.js`, `activities.js` and `chat.js`, and the dashboard and navigation from `app.js`. `style.css` contains common styles and each feature has its own CSS file. The landscape is an original AI-generated illustration. The local DM Sans font and Lucide icons have their license notices in `assets/`.
+
+## Cloudflare Pages
+
+See [Cloudflare deployment and bot protection](deploy/CLOUDFLARE.md). The optional static build preserves the GitHub Pages workflow. Cloudflare authorization and migration of local records are separate steps.
