@@ -20,6 +20,7 @@ function doPost(e){
   if(!sameKey_(d.key,props.getProperty('DISTRIBUTION_KEY')))return fail_('Unauthorized.');
   if(!ownerOK_())return fail_('Official sending account not verified.');
   if(d.action==='check')return output_({ok:true,sender:OFFICIAL_EMAIL});
+  if(d.action==='directory-read'||d.action==='directory-write')return directoryAction_(d,props);
   if(d.action!=='send'||typeof d.id!=='string'||!/^[0-9a-f-]{36}$/i.test(d.id)||typeof d.title!=='string'||!d.title.trim()||d.title.length>110||/[\r\n]/.test(d.title)||typeof d.text!=='string'||!d.text.trim()||d.text.length>800||!Array.isArray(d.recipients)||d.recipients.length<1||d.recipients.length>50||d.recipients.some(x=>!validAddress_(x)))return fail_('Invalid message or recipients.');
   const recipients=[...new Set(d.recipients.map(x=>x.toLowerCase()))];
   const lock=LockService.getScriptLock();
@@ -41,4 +42,24 @@ function doPost(e){
     return output_({ok:true,accepted,failed});
   }catch{return fail_('Distribution result unconfirmed. Check the official mailbox before retrying.')}
   finally{lock.releaseLock()}
+}
+// Private directory, one versioned property (limit below Apps Script's per-value quota).
+const DIRECTORY_UNITS=['iptbm','abh','atbi','km','cmu-insti-iptbm','cmu-insti-atbi','msu-naawan-iptbm','msu-naawan-atbi','msu-iit-iptbm','ustp-claveria-iptbm'];
+function directoryValid_(d){
+  const mail=v=>typeof v==='string'&&(!v||validAddress_(v));
+  const phone=v=>typeof v==='string'&&(!v||/^(?:\+639\d{9}|09\d{9})$/.test(v.replace(/[\s()-]/g,'')));
+  return !!d&&d.offices&&typeof d.offices==='object'&&!Array.isArray(d.offices)&&Object.entries(d.offices).every(([k,v])=>DIRECTORY_UNITS.includes(k)&&mail(v))&&Array.isArray(d.members)&&d.members.length<=200&&new Set(d.members.map(m=>m?.id)).size===d.members.length&&d.members.every(m=>m&&typeof m.id==='string'&&/^[A-Za-z0-9-]{1,100}$/.test(m.id)&&DIRECTORY_UNITS.includes(m.unit)&&typeof m.name==='string'&&m.name.trim()&&m.name.length<=120&&typeof m.role==='string'&&m.role.trim()&&m.role.length<=120&&mail(m.email)&&phone(m.phone)&&(m.email||m.phone));
+}
+function directoryAction_(d,props){
+  const lock=LockService.getScriptLock();if(!lock.tryLock(1000))return fail_('Directory busy. Try again.');
+  try{
+    const raw=props.getProperty('PERSONNEL_DIRECTORY_V1');
+    const old=raw?JSON.parse(raw):{version:'empty',directory:{offices:{},members:[]}};
+    if(typeof old.version!=='string'||!directoryValid_(old.directory))return fail_('Stored directory invalid. No changes made.');
+    if(d.action==='directory-read')return output_({ok:true,...old});
+    if(d.version!==old.version)return fail_('Directory changed in another session. Copy your edits before disconnecting and reconnecting.');
+    if(!directoryValid_(d.directory)||Utilities.newBlob(JSON.stringify(d.directory)).getBytes().length>7800)return fail_('Invalid directory or 7.8 KB storage limit exceeded.');
+    const clean={offices:Object.fromEntries(Object.entries(d.directory.offices)),members:d.directory.members.map(m=>({id:m.id,unit:m.unit,name:m.name,role:m.role,email:m.email,phone:m.phone}))};
+    const version=Utilities.getUuid();props.setProperty('PERSONNEL_DIRECTORY_V1',JSON.stringify({version,directory:clean}));return output_({ok:true,version});
+  }catch{return fail_('Directory unavailable. No successful save confirmed.')}finally{lock.releaseLock()}
 }
