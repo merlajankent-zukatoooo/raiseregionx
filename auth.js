@@ -18,7 +18,7 @@ async function refresh(initial=false){
   let verified;
   try{const res=await api('session');verified=asUser(res.user);serviceReady=true}
   catch{serviceReady=false;loginNotice='Authentication service or session verification unavailable. Open the connection check below.';apply(null,initial);showLoginNotice();return}
-  if(verified)loginNotice='';
+  if(verified)loginNotice='';else if(serviceReady&&loginNotice.startsWith('Authentication service or session verification unavailable'))loginNotice='';
   apply(verified,initial);
  }finally{inFlight=false}
 }
@@ -41,6 +41,11 @@ const loginMessages={
  'not-assigned':'Google verified your identity, but this email does not have an active assignment. Use the exact Superadmin email configured in Cloudflare or contact the coordinator.',
  'cancelled':'Google sign-in was cancelled or its security state expired. Start again from the RAISE website in the same browser.',
  'token-exchange':'Google authorization code exchange failed. Check the OAuth client ID, replacement secret and redirect URI.',
+ 'oauth-client':'Google rejected the OAuth client credentials. Check that the encrypted replacement secret belongs to the configured Client ID.',
+ 'oauth-grant':'Google rejected the authorization code. Start a fresh sign-in in the same browser.',
+ 'session-invalid':'The server received the session cookie but the session is invalid or expired. Retry sign-in.',
+ 'session-cookie':'Google authentication returned, but the browser did not send the session cookie. Allow first-party cookies for this site and retry.',
+ 'session-check':'The session could not be checked in the database. Use the connection check below.',
  'identity-verification':'Google identity verification failed. Use your authorized Gmail or Google Workspace account and try again.',
  'account-check':'Account authorization could not be checked in D1. Check the database binding and authentication tables.',
  'session-create':'Identity accepted, but the sign-in session could not be saved. Check D1 session storage.',
