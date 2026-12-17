@@ -1,0 +1,3 @@
+# Crawler exclusion request. Not an access control or bot firewall.
+User-agent: *
+Disallow: /
