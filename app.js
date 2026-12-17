@@ -10,11 +10,12 @@
     communications: ['Communications', 'mail'],
     chat: ['Chat', 'messages-square'],
     announcements: ['Announcements', 'megaphone'],
+    accounts: ['User Access', 'users'],
   };
   const tools = document.querySelector('#tools');
   const nav = document.querySelector('.site-header nav');
-  const visiblePages=()=>Object.entries(pages).filter(([key])=>key==='home'||(R.user&&(key!=='announcements'||R.isAdmin())));
-  const allowedPage=page=>page==='home'||(!!R.user&&(page!=='announcements'||R.isAdmin()));
+  const allowedPage=page=>R.auth.canPage(page);
+  const visiblePages=()=>Object.entries(pages).filter(([key])=>allowedPage(key));
   const drawer=document.querySelector('#mobile-nav-dialog'), drawerToggle=document.querySelector('#mobile-menu'), drawerLinks=drawer.querySelector('.drawer-links');
   function drawNavigation(){const entries=visiblePages();nav.innerHTML=entries.map(([key,[label,name]])=>`<a href="#${key}">${icon(name,19)}${label}</a>`).join('');drawerLinks.innerHTML=entries.map(([key,[label,name]])=>`<a href="#${key}">${icon(name,21)}<span>${label}</span>${icon('chevron-right',16)}</a>`).join('');drawerToggle.classList.toggle('guest-menu',!R.user);}
   function closeDrawer(){if(drawer.open)drawer.close()}
@@ -253,7 +254,7 @@
         )
       : [];
     const noticeId = R.dateKey(today) + ':' + (R.user?.id || 'guest');
-    const commAttention=R.communicationAttention?.()||[];
+    const commAttention=allowedPage('communications')?(R.communicationAttention?.()||[]):[];
     const unread = !R.state.seen?.[noticeId] || pending.length || commAttention.length;
     tools.innerHTML =
       `<button class="icon-btn ${unread ? 'unread' : ''}" aria-label="Notifications">${icon('bell', 22)}</button>` +
@@ -301,10 +302,11 @@
     menu(
       tools.lastElementChild,
       () =>
-        `<div class="who">${icon('circle-user-round', 26)}<span>${R.user.name}<small>${R.isAdmin() ? 'Administrator' : 'Focal Person'}</small></span></div><button data-choice="switch">${icon('users', 18)} Switch account</button><button data-choice="out">${icon('log-out', 18)} Sign out</button>`,
+        `<div class="who">${icon('circle-user-round', 26)}<span>${esc(R.user.name)}<small>${R.isAdmin() ? 'Administrator' : R.user.role==='viewer'?'Viewer':'Focal Person'}</small>${R.auth.enabled?`<small class="auth-profile-email">${esc(R.user.email)}</small>`:''}</span></div><button data-choice="switch">${icon('users', 18)} Switch account</button><button data-choice="out">${icon('log-out', 18)} Sign out</button>`,
       (choice) => {
         if (choice === 'switch') R.login();
         else {
+          if(R.auth.enabled){R.auth.logout();return}
           if (!R.setUser(null)) return;
           R.toast('Signed out · Viewing as guest');
         }
@@ -313,6 +315,7 @@
     );
   }
   R.login = () => {
+    if(R.auth.enabled)return R.auth.login();
     const modal = R.modal(
       'Sign in to RAISE Region X',
       `
@@ -393,20 +396,20 @@
     R.main.innerHTML = `
  <section class="welcome">
  <div>${icon('calendar-days', 17)} ${format(today, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}</div>
- <h1>Welcome, ${R.user?.name || 'Guest'}!</h1>
+ <h1>Welcome, ${esc(R.user?.name || 'Guest')}!</h1>
  <p>Here’s what’s happening in RAISE Region X.</p>
  </section>
  <section class="overview" aria-label="Overview">${stats
    .map(
      ([key, count, label]) => `
- <${R.user?'a href="#'+key+'"':'div'} class="panel metric"><span class="metric-icon">${icon(pages[key][1],28)}</span><span><b>${count}</b>${label}</span>${R.user?icon('arrow-up-right',19):''}</${R.user?'a':'div'}>`,
+ <${allowedPage(key)?'a href="#'+key+'"':'div'} class="panel metric"><span class="metric-icon">${icon(pages[key][1],28)}</span><span><b>${count}</b>${label}</span>${allowedPage(key)?icon('arrow-up-right',19):''}</${allowedPage(key)?'a':'div'}>`,
    )
    .join('')}</section>
  <div class="home-columns">
  <section class="panel news">
  <div class="block-title"><h2>${icon('megaphone', 23)} Announcements</h2>
  <div class="filters"><button class="month-btn" title="Filter this month by component project">${icon('list-filter', 16)} <span>${filter ? team(filter) : month}</span>${icon('chevron-down', 15)}</button></div></div>
- ${R.user ? `<button class="new-notice">${icon('plus',16)} ${R.isAdmin()?'Announcement distributor':'New announcement'}</button>` : ''}
+ ${R.user && (R.isAdmin()||R.canEdit(R.user.id)) ? `<button class="new-notice">${icon('plus',16)} ${R.isAdmin()?'Announcement distributor':'New announcement'}</button>` : ''}
  <div class="bulletin"></div></section>
  <section class="panel schedule">
  <div class="block-title"><h2>${icon('calendar-days', 22)} This Week</h2><span>${range}</span></div>
@@ -414,18 +417,18 @@
    week
      .map(
        (e) => `
- <${R.user?'button':'div'} class="agenda-row ${e.type} ${e.date === R.dateKey(today) ? 'today' : ''}">
+ <${allowedPage('activities')?'button':'div'} class="agenda-row ${e.type} ${e.date === R.dateKey(today) ? 'today' : ''}">
  <span class="weekday">${format(e.date, { weekday: 'short' })}<b>${e.date.slice(-2)}</b></span>
  <span class="activity-info"><strong>${esc(e.title)}</strong><span class="meta">${icon('clock-3', 14)} ${esc(e.time)} ${e.traveler ? `<span class="trip">${icon('plane', 13)} Travel</span>` : ''}</span></span>
- ${R.user?icon('chevron-right',17):''}</${R.user?'button':'div'}>`,
+ ${allowedPage('activities')?icon('chevron-right',17):''}</${allowedPage('activities')?'button':'div'}>`,
      )
      .join('') || '<p class="nothing">No activities scheduled this week.</p>'
  }</div>
  <div class="guest-travel"><div class="block-title"><h2>${icon('plane',20)} People on Travel</h2><span>This week</span></div><p class="travel-disclaimer">Scheduled travel from the activity register, not confirmed live whereabouts.</p>${week.filter(e=>e.traveler).map(e=>`<div class="travel-summary"><span class="travel-person-icon">${icon('user',17)}</span><div><strong>${esc(e.traveler)}</strong><small>${esc(team(e.owner))} · ${esc(format(e.date,shortDate))} · ${esc(e.time)}</small><span>${esc(e.title)}</span></div><span class="travel-schedule-label">${e.date===R.dateKey(today)?'Scheduled today':e.date<R.dateKey(today)?'Earlier this week':'Upcoming'}</span></div>`).join('')||'<p class="nothing">No travel scheduled this week.</p>'}</div>
- ${R.user?`<a href="#activities" class="full-calendar">View full calendar ${icon('arrow-right',16)}</a>`:''}
+ ${allowedPage('activities')?`<a href="#activities" class="full-calendar">View full calendar ${icon('arrow-right',16)}</a>`:''}
  </section></div>`;
     drawBulletin();
-    if (R.user) R.main.querySelector('.new-notice').onclick = () => R.isAdmin()?R.go('announcements'):compose();
+    const newNotice=R.main.querySelector('.new-notice');if(newNotice)newNotice.onclick=()=>R.isAdmin()?R.go('announcements'):compose();
     const filterButton = R.main.querySelector('.month-btn');
     menu(
       filterButton,
@@ -441,7 +444,7 @@
     );
     R.main
       .querySelectorAll('.agenda-row')
-      .forEach((btn, i) => {if(R.user)btn.onclick=()=>R.eventDetail(week[i])});
+      .forEach((btn, i) => {if(allowedPage('activities'))btn.onclick=()=>R.eventDetail(week[i])});
   };
   const contexts={
     home:['Consortium overview','Announcements, upcoming activities and regional coordination.'],
@@ -451,8 +454,8 @@
   };
   for(const [page,[title,description]] of Object.entries(contexts)){
     const view=R.views[page];
-    R.views[page]=(...args)=>{const result=view(...args);R.main.insertAdjacentHTML('afterbegin',`<aside class="module-banner" aria-label="${esc(pages[page][0])} workspace context"><span class="module-symbol">${icon(pages[page][1],23)}</span><div><span class="module-kicker">RAISE Region X · ${esc(pages[page][0])}</span><strong>${esc(title)}</strong><p>${esc(description)}</p></div>${R.user?`<a href="#requests" class="btn">Data workspace ${icon('chevron-right',15)}</a>`:''} </aside>`);return result};
+    R.views[page]=(...args)=>{const result=view(...args);R.main.insertAdjacentHTML('afterbegin',`<aside class="module-banner" aria-label="${esc(pages[page][0])} workspace context"><span class="module-symbol">${icon(pages[page][1],23)}</span><div><span class="module-kicker">RAISE Region X · ${esc(pages[page][0])}</span><strong>${esc(title)}</strong><p>${esc(description)}</p></div>${allowedPage('requests')?`<a href="#requests" class="btn">Data workspace ${icon('chevron-right',15)}</a>`:''} </aside>`);return result};
   }
   R.save();
-  R.render();
+  if(R.auth.enabled){R.main.innerHTML='<section class="panel auth-panel" role="status">Checking Google account session…</section>';R.auth.start()}else R.render();
 })();
