@@ -14,6 +14,9 @@ public_files=(
   activities.css
   chat.css
   scoreboard.css
+  auth.css
+  auth-mode.js
+  auth.js
   core.js
   data.js
   tables.js
@@ -45,5 +48,8 @@ for file in "${public_files[@]}"; do
   mkdir -p "$out/$(dirname "$file")"
   cp -- "$file" "$out/$file"
 done
+if [[ "${RAISE_GOOGLE_AUTH:-0}" == "1" ]]; then
+  printf 'window.RAISE_GOOGLE_AUTH = true;\n' > "$out/auth-mode.js"
+fi
 test -s "$out/index.html"
 echo "Cloudflare static output ready: $out"
