@@ -21,7 +21,7 @@ function redirect(url,cookies=[]){const h=new Headers({'Location':url,'Cache-Con
 function configurationIssues(e,o){
  const issues=[];
  if(e.RAISE_GOOGLE_AUTH!=='1')issues.push('RAISE_GOOGLE_AUTH');
- if(!e.AUTH_DB)issues.push('AUTH_DB');
+ if(!e.AUTH_DB||typeof e.AUTH_DB.prepare!=='function'||typeof e.AUTH_DB.batch!=='function')issues.push('AUTH_DB');
  if(typeof e.GOOGLE_CLIENT_ID!=='string'||!e.GOOGLE_CLIENT_ID.trim())issues.push('GOOGLE_CLIENT_ID');
  if(typeof e.GOOGLE_CLIENT_SECRET!=='string'||!e.GOOGLE_CLIENT_SECRET.trim())issues.push('GOOGLE_CLIENT_SECRET');
  if(!emailOK(norm(e.SUPERADMIN_EMAIL)))issues.push('SUPERADMIN_EMAIL');
