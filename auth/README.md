@@ -59,3 +59,7 @@ After saving the production variables and D1 binding, use a fresh main-branch de
 ### D1 binding troubleshooting
 
 If the session endpoint reports `configuration_issues: ["AUTH_DB"]`, verify that production has a D1 resource binding named `AUTH_DB` pointing to the existing `raise-regionx-auth` database. Remove any duplicate text variable of that name. The runtime checks the binding interface, not just its presence. Save and redeploy, then check the session endpoint on the production hostname. A successful guest response confirms the configuration gate, not a successful OAuth login or database query.
+
+### Production configuration recheck
+
+Keep AUTH_ORIGIN as the exact production origin, retain the five authentication variables, and bind AUTH_DB as a D1 resource only. After saving all settings, deploy a fresh revision and test `/api/auth/session` on the production hostname before attempting Google sign-in.
