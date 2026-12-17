@@ -411,16 +411,17 @@
  <section class="panel schedule">
  <div class="block-title"><h2>${icon('calendar-days', 22)} This Week</h2><span>${range}</span></div>
  <div class="agenda">${
-   !R.user?`<p class="nothing">${upcoming.length} upcoming activities this week. Sign in to view the activity calendar.</p>`:week
+   week
      .map(
        (e) => `
- <button class="agenda-row ${e.type} ${e.date === R.dateKey(today) ? 'today' : ''}">
+ <${R.user?'button':'div'} class="agenda-row ${e.type} ${e.date === R.dateKey(today) ? 'today' : ''}">
  <span class="weekday">${format(e.date, { weekday: 'short' })}<b>${e.date.slice(-2)}</b></span>
  <span class="activity-info"><strong>${esc(e.title)}</strong><span class="meta">${icon('clock-3', 14)} ${esc(e.time)} ${e.traveler ? `<span class="trip">${icon('plane', 13)} Travel</span>` : ''}</span></span>
- ${icon('chevron-right', 17)}</button>`,
+ ${R.user?icon('chevron-right',17):''}</${R.user?'button':'div'}>`,
      )
      .join('') || '<p class="nothing">No activities scheduled this week.</p>'
  }</div>
+ <div class="guest-travel"><div class="block-title"><h2>${icon('plane',20)} People on Travel</h2><span>This week</span></div><p class="travel-disclaimer">Scheduled travel from the activity register, not confirmed live whereabouts.</p>${week.filter(e=>e.traveler).map(e=>`<div class="travel-summary"><span class="travel-person-icon">${icon('user',17)}</span><div><strong>${esc(e.traveler)}</strong><small>${esc(team(e.owner))} · ${esc(format(e.date,shortDate))} · ${esc(e.time)}</small><span>${esc(e.title)}</span></div><span class="travel-schedule-label">${e.date===R.dateKey(today)?'Scheduled today':e.date<R.dateKey(today)?'Earlier this week':'Upcoming'}</span></div>`).join('')||'<p class="nothing">No travel scheduled this week.</p>'}</div>
  ${R.user?`<a href="#activities" class="full-calendar">View full calendar ${icon('arrow-right',16)}</a>`:''}
  </section></div>`;
     drawBulletin();
@@ -440,7 +441,7 @@
     );
     R.main
       .querySelectorAll('.agenda-row')
-      .forEach((btn, i) => (btn.onclick = () => R.eventDetail(week[i])));
+      .forEach((btn, i) => {if(R.user)btn.onclick=()=>R.eventDetail(week[i])});
   };
   const contexts={
     home:['Consortium overview','Announcements, upcoming activities and regional coordination.'],
