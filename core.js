@@ -9,12 +9,15 @@
       initials: id.slice(0, 2).toUpperCase(),
     })),
   ];
+  const googleMode=window.RAISE_GOOGLE_AUTH===true;
+  if(googleMode){for(const [id,name] of [['cmu-insti-iptbm','CMU Institutional IPTBM'],['cmu-insti-atbi','CMU Institutional ATBI'],['msu-naawan-iptbm','MSU NAAWAN-IPTBM'],['msu-naawan-atbi','MSU NAAWAN-ATBI'],['msu-iit-iptbm','MSU-IIT-IPTBM'],['ustp-claveria-iptbm','USTP-CLAVERIA IPTBM']])users.push({id,name,initials:name.includes('ATBI')?'AT':'IP'});}
   let state = {},
     user = null,
     toastTimer;
   try {
     state = JSON.parse(localStorage.getItem(key)) || {};
-    user = users.find((u) => u.id === sessionStorage.getItem('raise-user')) || null;
+    if(googleMode)sessionStorage.removeItem('raise-user');
+    else user = users.find((u) => u.id === sessionStorage.getItem('raise-user')) || null;
   } catch {
     /* allow in-memory sessions with storage disabled */
   }
@@ -25,9 +28,10 @@
     state,
     users,
     user,
-    isAdmin: () => R.user?.id === 'admin',
-    canEdit: (owner) => !!R.user && (R.user.id === owner || R.isAdmin()),
+    isAdmin: () => R.user?.id === 'admin' && (!googleMode||R.user.role==='superadmin'),
+    canEdit: (owner) => !!R.user && (R.isAdmin() || (R.user.id === owner && (!googleMode||R.user.role==='editor'))),
     setUser(account) {
+      if(googleMode)return false;
       if (R.drive && !R.drive.disconnect()) return false;
       R.user = account;
       try {
