@@ -3,6 +3,10 @@ const PROJECTS=['iptbm','abh','atbi','km','cmu-insti-iptbm','cmu-insti-atbi','ms
 const MENUS=['requests','scoreboard','activities','communications','chat'];
 const SESSION='__Host-raise-session',FLOW='__Host-raise-oauth',TTL=28800;
 const norm=s=>typeof s==='string'?s.trim().toLowerCase():'';
+// Gmail ignores dots in personal Gmail addresses. Never normalize Workspace aliases or plus tags.
+const mailbox=s=>{const a=norm(s);return /^[a-z0-9.]+@gmail\.com$/.test(a)?a.replace(/\./g,'').replace(/@gmailcom$/,'@gmail.com'):a};
+const sameAdmin=(e,address)=>mailbox(address)===mailbox(e.SUPERADMIN_EMAIL);
+const clientID=e=>e.GOOGLE_CLIENT_ID.trim(),clientSecret=e=>e.GOOGLE_CLIENT_SECRET.trim();
 const emailOK=s=>s.length<=254&&/^[a-z0-9.!#$%&'*+/=?^_~-]+@[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?\.[a-z]{2,63}$/.test(s)&&!s.includes('..');
 const menusFor=(p,r)=>r==='viewer'||p.startsWith('cmu-insti-')?['scoreboard']:MENUS;
 function validAssignment(d){return !!d&&emailOK(norm(d.email))&&PROJECTS.includes(d.project)&&['viewer','editor'].includes(d.role)&&typeof d.active==='boolean'&&Array.isArray(d.menus)&&d.menus.length<=MENUS.length&&new Set(d.menus).size===d.menus.length&&d.menus.every(m=>menusFor(d.project,d.role).includes(m))&&(d.revision===null||typeof d.revision==='string'&&d.revision.length<=80)}
@@ -29,7 +33,7 @@ function configurationIssues(e,o){
  return issues;
 }
 function configured(e,o){return configurationIssues(e,o).length===0}
-function identityAllowed(c){return c.email_verified===true&&typeof c.sub==='string'&&c.sub.length>0&&c.sub.length<=255&&emailOK(norm(c.email))&&(norm(c.email).endsWith('@gmail.com')||typeof c.hd==='string'&&!!c.hd&&norm(c.email).split('@')[1]===norm(c.hd))}
+function identityAllowed(c){return (c.email_verified===true||c.email_verified==='true')&&typeof c.sub==='string'&&c.sub.length>0&&c.sub.length<=255&&emailOK(norm(c.email))&&(norm(c.email).endsWith('@gmail.com')||typeof c.hd==='string'&&!!c.hd&&norm(c.email).split('@')[1]===norm(c.hd))}
 async function verifyGoogle(token,e,nonce){
  if(typeof token!=='string'||token.length>16000)throw Error('invalid token');const p=token.split('.');if(p.length!==3)throw Error('invalid token');
  const decode=s=>JSON.parse(new TextDecoder().decode(unb64(s))),h=decode(p[0]),c=decode(p[1]);
@@ -38,7 +42,7 @@ async function verifyGoogle(token,e,nonce){
  const jwk=(await res.json()).keys?.find(k=>k.kid===h.kid&&k.kty==='RSA'&&(!k.alg||k.alg==='RS256'));if(!jwk)throw Error('Google key unavailable');
  const key=await crypto.subtle.importKey('jwk',jwk,{name:'RSASSA-PKCS1-v1_5',hash:'SHA-256'},false,['verify']);
  if(!await crypto.subtle.verify('RSASSA-PKCS1-v1_5',key,unb64(p[2]),enc(p[0]+'.'+p[1])))throw Error('invalid signature');
- if(!['https://accounts.google.com','accounts.google.com'].includes(c.iss)||c.aud!==e.GOOGLE_CLIENT_ID||(c.azp&&c.azp!==e.GOOGLE_CLIENT_ID)||!Number.isFinite(c.exp)||c.exp<=now()||!Number.isFinite(c.iat)||c.iat>now()+60||c.nonce!==nonce||!identityAllowed(c))throw Error('invalid identity');
+ if(!['https://accounts.google.com','accounts.google.com'].includes(c.iss)||c.aud!==clientID(e)||(c.azp&&c.azp!==clientID(e))||!Number.isFinite(c.exp)||c.exp<=now()||!Number.isFinite(c.iat)||c.iat>now()+60||c.nonce!==nonce||!identityAllowed(c))throw Error('invalid identity');
  return {email:norm(c.email),sub:c.sub};
 }
 const row=(db,q,...a)=>db.prepare(q).bind(...a).first(),run=(db,q,...a)=>db.prepare(q).bind(...a).run();
@@ -46,9 +50,12 @@ const adminView=id=>({email:id.email,subject:id.sub,project:'admin',role:'supera
 function accountView(r){const menus=JSON.parse(r.menus);if(!validAssignment({...r,menus,active:!!r.active}))throw Error('invalid assignment');return {...r,menus}}
 async function accountFor(e,id){
  const db=e.AUTH_DB;
- if(id.email===norm(e.SUPERADMIN_EMAIL)){
-  await run(db,'INSERT OR IGNORE INTO auth_bootstrap (email,subject) VALUES (?,?)',id.email,id.sub);
-  const b=await row(db,'SELECT subject FROM auth_bootstrap WHERE email=?',id.email);return b?.subject===id.sub?adminView(id):null;
+ if(sameAdmin(e,id.email)){
+  const email=norm(e.SUPERADMIN_EMAIL);
+  // Retain the configured address as the primary key; preserve existing pinned subject.
+  await run(db,'INSERT OR IGNORE INTO auth_bootstrap (email,subject) VALUES (?,?)',email,id.sub);
+  const b=await row(db,'SELECT subject FROM auth_bootstrap WHERE email=?',email);
+  return b?.subject===id.sub?adminView({email,sub:id.sub}):null;
  }
  const a=await row(db,'SELECT * FROM auth_accounts WHERE email=? AND active=1',id.email);if(!a||a.subject&&a.subject!==id.sub)return null;
  if(!a.subject)await run(db,'UPDATE auth_accounts SET subject=? WHERE email=? AND subject IS NULL AND active=1 AND revision=?',id.sub,id.email,a.revision);
@@ -58,7 +65,7 @@ async function current(req,e){
  const secret=cookie(req,SESSION);if(!tokenOK(secret))return null;
  const s=await row(e.AUTH_DB,'SELECT * FROM auth_sessions WHERE token_hash=? AND expires>?',await digest(secret),now());if(!s)return null;
  if(s.revision==='bootstrap'){
-  if(s.email!==norm(e.SUPERADMIN_EMAIL))return null;
+  if(!sameAdmin(e,s.email))return null;
   const b=await row(e.AUTH_DB,'SELECT subject FROM auth_bootstrap WHERE email=?',s.email);
   return b?.subject===s.subject?adminView({email:s.email,sub:s.subject}):null;
  }
@@ -67,7 +74,7 @@ async function current(req,e){
 const publicAccount=a=>({email:a.email,project:a.project,role:a.role,menus:a.menus});
 async function login(e,o){
  const state=random(),verifier=random(),nonce=random();
- const q=new URLSearchParams({client_id:e.GOOGLE_CLIENT_ID,redirect_uri:o+'/api/auth/callback',response_type:'code',scope:'openid email',state,nonce,code_challenge:await digest(verifier),code_challenge_method:'S256',prompt:'select_account'});
+ const q=new URLSearchParams({client_id:clientID(e),redirect_uri:o+'/api/auth/callback',response_type:'code',scope:'openid email',state,nonce,code_challenge:await digest(verifier),code_challenge_method:'S256',prompt:'select_account'});
  return redirect('https://accounts.google.com/o/oauth2/v2/auth?'+q,[setCookie(FLOW,[state,verifier,nonce].join('.'),600)]);
 }
 async function callback(req,e,o,url){
@@ -76,14 +83,17 @@ async function callback(req,e,o,url){
  const [state,verifier,nonce]=cookie(req,FLOW).split('.');
  if(![state,verifier,nonce].every(x=>typeof x==='string'&&tokenOK(x))||url.searchParams.get('state')!==state||!url.searchParams.get('code'))return fail('cancelled');
  try{
-  const res=await fetch('https://oauth2.googleapis.com/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({code:url.searchParams.get('code'),client_id:e.GOOGLE_CLIENT_ID,client_secret:e.GOOGLE_CLIENT_SECRET,redirect_uri:o+'/api/auth/callback',grant_type:'authorization_code',code_verifier:verifier}),signal:AbortSignal.timeout(15000)});
-  if(!res.ok)return fail('token-exchange');
+  const res=await fetch('https://oauth2.googleapis.com/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({code:url.searchParams.get('code'),client_id:clientID(e),client_secret:clientSecret(e),redirect_uri:o+'/api/auth/callback',grant_type:'authorization_code',code_verifier:verifier}),signal:AbortSignal.timeout(15000)});
+  if(!res.ok){
+   const error=await res.json().catch(()=>null);
+   return fail(error?.error==='invalid_client'?'oauth-client':error?.error==='invalid_grant'?'oauth-grant':'token-exchange');
+  }
   stage='identity-verification';const id=await verifyGoogle((await res.json()).id_token,e,nonce);
   stage='account-check';const a=await accountFor(e,id);if(!a){const old=cookie(req,SESSION);if(tokenOK(old))await run(e.AUTH_DB,'DELETE FROM auth_sessions WHERE token_hash=?',await digest(old));return redirect(o+'/?login=not-assigned',[clear,setCookie(SESSION,'',0)])}
   stage='session-create';const secret=random(),old=cookie(req,SESSION);await run(e.AUTH_DB,'DELETE FROM auth_sessions WHERE expires<=?',now());
   if(tokenOK(old))await run(e.AUTH_DB,'DELETE FROM auth_sessions WHERE token_hash=?',await digest(old));
-  await run(e.AUTH_DB,'INSERT INTO auth_sessions (token_hash,email,subject,revision,expires) VALUES (?,?,?,?,?)',await digest(secret),id.email,id.sub,a.revision,now()+TTL);
-  return redirect(o+'/?login=success'+(a.role==='superadmin'?'#accounts':'#home'),[clear,setCookie(SESSION,secret,TTL)]);
+  await run(e.AUTH_DB,'INSERT INTO auth_sessions (token_hash,email,subject,revision,expires) VALUES (?,?,?,?,?)',await digest(secret),a.email,id.sub,a.revision,now()+TTL);
+  return redirect(o+'/api/auth/complete',[clear,setCookie(SESSION,secret,TTL)]);
  }catch{return fail(stage)}
 }
 async function manage(req,e,actor){
@@ -94,7 +104,7 @@ async function manage(req,e,actor){
  if(!req.headers.get('Content-Type')?.startsWith('application/json'))return reply({ok:false,error:'JSON required'},415);
  const raw=await req.text();if(raw.length>8192)return reply({ok:false,error:'Request too large'},413);
  let d;try{d=JSON.parse(raw)}catch{return reply({ok:false,error:'Invalid JSON'},400)}
- if(!validAssignment(d)||norm(d.email)===norm(e.SUPERADMIN_EMAIL))return reply({ok:false,error:'Invalid assignment or reserved Superadmin'},400);
+ if(!validAssignment(d)||sameAdmin(e,d.email))return reply({ok:false,error:'Invalid assignment or reserved Superadmin'},400);
  const email=norm(d.email),rev=random(),updated=new Date().toISOString(),menus=JSON.stringify([...d.menus].sort()),old=await row(db,'SELECT revision FROM auth_accounts WHERE email=?',email);
  if(old?old.revision!==d.revision:d.revision!==null)return reply({ok:false,error:'Assignment changed. Refresh first.'},409);
  if(!old&&(await row(db,'SELECT COUNT(*) AS n FROM auth_accounts')).n>=500)return reply({ok:false,error:'Account limit reached'},409);
@@ -109,6 +119,13 @@ export async function onRequest({request:req,env:e}){
  try{
   if(p==='/api/auth/login'&&req.method==='GET')return await login(e,o);
   if(p==='/api/auth/callback'&&req.method==='GET')return await callback(req,e,o,url);
+  if(p==='/api/auth/complete'&&req.method==='GET'){
+   try{
+    const a=await current(req,e);
+    if(!a)return redirect(o+'/?login='+(tokenOK(cookie(req,SESSION))?'session-invalid':'session-cookie')+'#home');
+    return redirect(o+'/?login=success'+(a.role==='superadmin'?'#accounts':'#home'));
+   }catch{return redirect(o+'/?login=session-check#home')}
+  }
   if(p==='/api/auth/session'&&req.method==='GET'){
    if(url.searchParams.get('check')==='1'){
     try{await e.AUTH_DB.batch([
