@@ -17,7 +17,18 @@ const cookie=(r,n)=>(r.headers.get('Cookie')||'').split(';').map(x=>x.trim()).fi
 const setCookie=(n,v,a)=>n+'='+v+'; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age='+a;
 function reply(body,status=200,cookies=[]){const h=new Headers({'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'});for(const c of cookies)h.append('Set-Cookie',c);return new Response(JSON.stringify(body),{status,headers:h})}
 function redirect(url,cookies=[]){const h=new Headers({'Location':url,'Cache-Control':'no-store','Referrer-Policy':'no-referrer'});for(const c of cookies)h.append('Set-Cookie',c);return new Response(null,{status:303,headers:h})}
-function configured(e,o){return !!(e.RAISE_GOOGLE_AUTH==='1'&&e.AUTH_DB&&e.GOOGLE_CLIENT_ID&&e.GOOGLE_CLIENT_SECRET&&emailOK(norm(e.SUPERADMIN_EMAIL))&&e.AUTH_ORIGIN===o&&o.startsWith('https://'))}
+// Only report names of failed settings. Never return their values, even on errors.
+function configurationIssues(e,o){
+ const issues=[];
+ if(e.RAISE_GOOGLE_AUTH!=='1')issues.push('RAISE_GOOGLE_AUTH');
+ if(!e.AUTH_DB)issues.push('AUTH_DB');
+ if(typeof e.GOOGLE_CLIENT_ID!=='string'||!e.GOOGLE_CLIENT_ID.trim())issues.push('GOOGLE_CLIENT_ID');
+ if(typeof e.GOOGLE_CLIENT_SECRET!=='string'||!e.GOOGLE_CLIENT_SECRET.trim())issues.push('GOOGLE_CLIENT_SECRET');
+ if(!emailOK(norm(e.SUPERADMIN_EMAIL)))issues.push('SUPERADMIN_EMAIL');
+ if(e.AUTH_ORIGIN!==o||!o.startsWith('https://'))issues.push('AUTH_ORIGIN');
+ return issues;
+}
+function configured(e,o){return configurationIssues(e,o).length===0}
 function identityAllowed(c){return c.email_verified===true&&typeof c.sub==='string'&&c.sub.length>0&&c.sub.length<=255&&emailOK(norm(c.email))&&(norm(c.email).endsWith('@gmail.com')||typeof c.hd==='string'&&!!c.hd&&norm(c.email).split('@')[1]===norm(c.hd))}
 async function verifyGoogle(token,e,nonce){
  if(typeof token!=='string'||token.length>16000)throw Error('invalid token');const p=token.split('.');if(p.length!==3)throw Error('invalid token');
@@ -90,7 +101,8 @@ async function manage(req,e,actor){
 }
 export async function onRequest({request:req,env:e}){
  const url=new URL(req.url),o=url.origin,p=url.pathname.replace(/\/$/,'');
- if(!configured(e,o))return reply({ok:false,error:'Google authentication setup incomplete'},503);
+ const issues=configurationIssues(e,o);
+ if(issues.length)return reply({ok:false,error:'Google authentication setup incomplete',...(p==='/api/auth/session'&&req.method==='GET'?{configuration_issues:issues}:{})},503);
  try{
   if(p==='/api/auth/login'&&req.method==='GET')return await login(e,o);
   if(p==='/api/auth/callback'&&req.method==='GET')return await callback(req,e,o,url);
