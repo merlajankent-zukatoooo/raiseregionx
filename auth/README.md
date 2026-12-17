@@ -51,3 +51,7 @@ Overview is always available. A viewer is limited to overview and optional read-
 - Google OAuth client setup: https://developers.google.com/workspace/guides/create-credentials
 - Cloudflare Pages Functions bindings: https://developers.cloudflare.com/pages/functions/bindings/
 - Philippine Data Privacy Act: https://privacy.gov.ph/data-privacy-act/
+
+## Activation deployment check
+
+After saving the production variables and D1 binding, use a fresh main-branch deployment. Verify the live `/auth-mode.js` flag is true and `/api/auth/session` returns a successful guest response before testing the Google sign-in flow. Confirm any previously exposed client secret has been disabled. Keep real records out of the application until record-level authorization is implemented and tested.
