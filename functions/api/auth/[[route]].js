@@ -109,7 +109,19 @@ export async function onRequest({request:req,env:e}){
  try{
   if(p==='/api/auth/login'&&req.method==='GET')return await login(e,o);
   if(p==='/api/auth/callback'&&req.method==='GET')return await callback(req,e,o,url);
-  if(p==='/api/auth/session'&&req.method==='GET'){const a=await current(req,e);return reply({ok:true,user:a?publicAccount(a):null})}
+  if(p==='/api/auth/session'&&req.method==='GET'){
+   if(url.searchParams.get('check')==='1'){
+    try{await e.AUTH_DB.batch([
+     e.AUTH_DB.prepare('SELECT email,subject FROM auth_bootstrap LIMIT 0'),
+     e.AUTH_DB.prepare('SELECT token_hash,email,subject,revision,expires FROM auth_sessions LIMIT 0'),
+     e.AUTH_DB.prepare('SELECT email,subject,project,role,menus,active,revision,updated FROM auth_accounts LIMIT 0'),
+     e.AUTH_DB.prepare('SELECT actor,target,project,role,menus,active,revision,at FROM auth_audit LIMIT 0')
+    ])}catch{return reply({ok:false,error:'Authentication database schema unavailable',stage:'database-check'},503)}
+    try{const a=await current(req,e);return reply({ok:true,database:'ready',session:a?'authenticated':tokenOK(cookie(req,SESSION))?'invalid-or-expired':'not-signed-in',role:a?.role||null})}
+    catch{return reply({ok:false,error:'Session database lookup failed',stage:'session-check'},503)}
+   }
+   const a=await current(req,e);return reply({ok:true,user:a?publicAccount(a):null})
+  }
   if(p==='/api/auth/logout'&&req.method==='POST'){
    if(req.headers.get('Origin')!==o)return reply({ok:false,error:'Invalid origin'},403);const s=cookie(req,SESSION);if(tokenOK(s))await run(e.AUTH_DB,'DELETE FROM auth_sessions WHERE token_hash=?',await digest(s));return reply({ok:true},200,[setCookie(SESSION,'',0),setCookie(FLOW,'',0)]);
   }
