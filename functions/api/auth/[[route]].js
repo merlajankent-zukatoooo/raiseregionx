@@ -71,17 +71,20 @@ async function login(e,o){
  return redirect('https://accounts.google.com/o/oauth2/v2/auth?'+q,[setCookie(FLOW,[state,verifier,nonce].join('.'),600)]);
 }
 async function callback(req,e,o,url){
- const clear=setCookie(FLOW,'',0),fail=x=>redirect(o+'/?login='+x,[clear]);
+ const clear=setCookie(FLOW,'',0),fail=x=>redirect(o+'/?login='+x+'#home',[clear]);
+ let stage='token-exchange';
  const [state,verifier,nonce]=cookie(req,FLOW).split('.');
  if(![state,verifier,nonce].every(x=>typeof x==='string'&&tokenOK(x))||url.searchParams.get('state')!==state||!url.searchParams.get('code'))return fail('cancelled');
  try{
   const res=await fetch('https://oauth2.googleapis.com/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({code:url.searchParams.get('code'),client_id:e.GOOGLE_CLIENT_ID,client_secret:e.GOOGLE_CLIENT_SECRET,redirect_uri:o+'/api/auth/callback',grant_type:'authorization_code',code_verifier:verifier}),signal:AbortSignal.timeout(15000)});
-  if(!res.ok)return fail('failed');const id=await verifyGoogle((await res.json()).id_token,e,nonce),a=await accountFor(e,id);if(!a){const old=cookie(req,SESSION);if(tokenOK(old))await run(e.AUTH_DB,'DELETE FROM auth_sessions WHERE token_hash=?',await digest(old));return redirect(o+'/?login=not-assigned',[clear,setCookie(SESSION,'',0)])}
-  const secret=random(),old=cookie(req,SESSION);await run(e.AUTH_DB,'DELETE FROM auth_sessions WHERE expires<=?',now());
+  if(!res.ok)return fail('token-exchange');
+  stage='identity-verification';const id=await verifyGoogle((await res.json()).id_token,e,nonce);
+  stage='account-check';const a=await accountFor(e,id);if(!a){const old=cookie(req,SESSION);if(tokenOK(old))await run(e.AUTH_DB,'DELETE FROM auth_sessions WHERE token_hash=?',await digest(old));return redirect(o+'/?login=not-assigned',[clear,setCookie(SESSION,'',0)])}
+  stage='session-create';const secret=random(),old=cookie(req,SESSION);await run(e.AUTH_DB,'DELETE FROM auth_sessions WHERE expires<=?',now());
   if(tokenOK(old))await run(e.AUTH_DB,'DELETE FROM auth_sessions WHERE token_hash=?',await digest(old));
   await run(e.AUTH_DB,'INSERT INTO auth_sessions (token_hash,email,subject,revision,expires) VALUES (?,?,?,?,?)',await digest(secret),id.email,id.sub,a.revision,now()+TTL);
-  return redirect(o+'/#home',[clear,setCookie(SESSION,secret,TTL)]);
- }catch{return fail('failed')}
+  return redirect(o+'/?login=success'+(a.role==='superadmin'?'#accounts':'#home'),[clear,setCookie(SESSION,secret,TTL)]);
+ }catch{return fail(stage)}
 }
 async function manage(req,e,actor){
  if(actor?.role!=='superadmin')return reply({ok:false,error:'Forbidden'},403);const db=e.AUTH_DB;
