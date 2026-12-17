@@ -55,3 +55,7 @@ Overview is always available. A viewer is limited to overview and optional read-
 ## Activation deployment check
 
 After saving the production variables and D1 binding, use a fresh main-branch deployment. Verify the live `/auth-mode.js` flag is true and `/api/auth/session` returns a successful guest response before testing the Google sign-in flow. Confirm any previously exposed client secret has been disabled. Keep real records out of the application until record-level authorization is implemented and tested.
+
+### D1 binding troubleshooting
+
+If the session endpoint reports `configuration_issues: ["AUTH_DB"]`, verify that production has a D1 resource binding named `AUTH_DB` pointing to the existing `raise-regionx-auth` database. Remove any duplicate text variable of that name. The runtime checks the binding interface, not just its presence. Save and redeploy, then check the session endpoint on the production hostname. A successful guest response confirms the configuration gate, not a successful OAuth login or database query.
