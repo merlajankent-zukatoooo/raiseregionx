@@ -9,14 +9,14 @@
     activities: ['Activities', 'calendar-days'],
     communications: ['Communications', 'mail'],
     chat: ['Chat', 'messages-square'],
+    announcements: ['Announcements', 'megaphone'],
   };
   const tools = document.querySelector('#tools');
   const nav = document.querySelector('.site-header nav');
-  nav.innerHTML = Object.entries(pages)
-    .map(([key, [label, name]]) => `<a href="#${key}">${icon(name, 19)}${label}</a>`)
-    .join('');
+  const visiblePages=()=>Object.entries(pages).filter(([key])=>key==='home'||(R.user&&(key!=='announcements'||R.isAdmin())));
+  const allowedPage=page=>page==='home'||(!!R.user&&(page!=='announcements'||R.isAdmin()));
   const drawer=document.querySelector('#mobile-nav-dialog'), drawerToggle=document.querySelector('#mobile-menu'), drawerLinks=drawer.querySelector('.drawer-links');
-  drawerLinks.innerHTML=Object.entries(pages).map(([key,[label,name]])=>`<a href="#${key}">${icon(name,21)}<span>${label}</span>${icon('chevron-right',16)}</a>`).join('');
+  function drawNavigation(){const entries=visiblePages();nav.innerHTML=entries.map(([key,[label,name]])=>`<a href="#${key}">${icon(name,19)}${label}</a>`).join('');drawerLinks.innerHTML=entries.map(([key,[label,name]])=>`<a href="#${key}">${icon(name,21)}<span>${label}</span>${icon('chevron-right',16)}</a>`).join('');drawerToggle.classList.toggle('guest-menu',!R.user);}
   function closeDrawer(){if(drawer.open)drawer.close()}
   drawerToggle.onclick=()=>{if(!drawer.open){drawer.showModal();drawerToggle.setAttribute('aria-expanded','true')}};
   drawer.querySelector('[data-close-drawer]').onclick=closeDrawer;
@@ -30,7 +30,11 @@
   };
   R.render = () => {
     const hash = location.hash.slice(1);
-    const page = Object.hasOwn(pages, hash) || ['submissions', 'bank', 'trainings'].includes(hash) ? hash : 'home';
+    const requested = Object.hasOwn(pages, hash) || ['submissions', 'bank', 'trainings'].includes(hash) ? hash : 'home';
+    const page=allowedPage(requested)?requested:'home';
+    if(page!==requested)history.replaceState(null,'',location.pathname+location.search+'#home');
+    if(!R.isAdmin())R.clearAnnouncementSession?.();
+    drawNavigation();
     const section = ['submissions', 'bank', 'trainings'].includes(page) ? 'requests' : page;
     document.title = pages[section][0] + ' | RAISE Region X';
     for (const a of nav.children) {
@@ -104,29 +108,35 @@
   }));
   R.state.bulletins ??= {};
   const announcements = (R.state.bulletins[month] ??= samples);
-  const team = (id) => R.users.find((u) => u.id === id).name;
+  R.announcementGroups=[['Program',[{id:'program',name:'Program-wide'}]],['CMU',[...R.dataProjects.filter(p=>!R.isCMIProject(p.id)),{id:'cmu-insti-iptbm',name:'CMU Institutional IPTBM'},{id:'cmu-insti-atbi',name:'CMU Institutional ATBI'}]],['CMI',R.dataProjects.filter(p=>R.isCMIProject(p.id))]];
+  const allUnits=R.announcementGroups.flatMap(([,units])=>units);
+  const team=id=>allUnits.find(p=>p.id===id)?.name||R.users.find(u=>u.id===id)?.name||id||'Program';
+  R.announcementUnitName=team;
+  const audienceMatches=(a,id)=>!id||a.owner===id||a.audience?.includes(id)||a.audience?.includes('program');
+  const audienceLabel=a=>a.audience?.length?a.audience.map(team).join(', '):team(a.owner);
+  R.publishCoordinatorNotice=(entry)=>{if(!R.isAdmin())return 'Only Superadmin may publish a coordinator announcement.';const now=new Date(),key=format(now,{month:'long',year:'numeric'}),list=R.state.bulletins[key]??(R.state.bulletins[key]=[]);if(list.some(a=>a.distributionId===entry.id))return null;const notice={owner:'program',audience:entry.audience.slice(),title:entry.title,text:entry.text,date:R.manilaDay(),time:new Intl.DateTimeFormat('en-PH',{timeZone:'Asia/Manila',hour:'numeric',minute:'2-digit'}).format(now),sender:'Program Coordinator · CMU-IPTBM',distributionId:entry.id};const seen=R.state.seen;list.unshift(notice);R.state.seen={};if(!R.save()){list.shift();R.state.seen=seen;return 'Website announcement was not saved.'}return null;};
   function announcementDetail(a) {
-    const editable = R.canEdit(a.owner);
+    const editable = R.canEdit(a.owner)&&(!a.distributionId||R.isAdmin());
     const modal = R.modal(
       a.title,
-      `<p class="meta">${icon('calendar-days', 16)} ${format(a.date)} · ${a.time}</p>
+      `<p class="meta">${icon('calendar-days', 16)} ${format(a.date)} · ${esc(a.time)}</p>
        <p class="notice-detail">${esc(a.text)}</p>
-       <div class="meta">${icon('user', 16)} Responsible focal person · ${team(a.owner)}</div>
+       <div class="meta">${icon('user', 16)} ${a.sender?esc(a.sender):'Responsible focal unit · '+esc(team(a.owner))}</div><div class="meta">Audience · ${esc(audienceLabel(a))}</div>
        ${editable ? '<button class="btn primary edit-notice">Edit announcement</button>' : ''}`,
     );
     if (editable) modal.querySelector('.edit-notice').onclick = () => compose(a);
   }
   function compose(item) {
     if (!R.user || (item && !R.canEdit(item.owner))) return;
-    const choices = R.users.slice(1).filter((u) => R.canEdit(u.id));
+    const choices = allUnits.filter(u=>R.canEdit(u.id));
     const modal = R.modal(
       item ? 'Edit announcement' : 'New announcement',
       `
       <form class="notice-form">
         <label>Activity title<input required maxlength="110" name="title" value="${esc(item?.title)}"></label>
         <label>Announcement<textarea required name="text" rows="5" maxlength="800">${esc(item?.text)}</textarea></label>
-        <label>Focal person<select name="owner" ${R.isAdmin() ? '' : 'disabled'}>
-        ${choices.map((u) => `<option value="${u.id}" ${u.id === item?.owner ? 'selected' : ''}>${u.name}</option>`).join('')}
+        <label>Focal unit / project<select name="owner" ${R.isAdmin() ? '' : 'disabled'}>
+        ${R.announcementGroups.map(([group,units])=>`<optgroup label="${esc(group)}">${units.filter(u=>choices.some(c=>c.id===u.id)).map(u=>`<option value="${esc(u.id)}" ${u.id===item?.owner?'selected':''}>${esc(u.name)}</option>`).join('')}</optgroup>`).join('')}
         </select></label>
         <button class="btn primary">${item ? 'Save changes' : 'Post announcement'}</button>
       </form>`,
@@ -236,6 +246,7 @@
   R.refreshTools = drawTools;
   function drawTools() {
     dismiss();
+    if(!R.user){tools.innerHTML=`<button id="sign-in" class="btn primary">${icon('log-in',18)} Sign in</button>`;tools.firstElementChild.onclick=R.login;return;}
     const pending = R.isAdmin()
       ? ['requests', 'communications'].filter((k) =>
           R.state[k].some((r) => r.pending && (k !== 'requests' || R.canViewRequest(r))),
@@ -270,7 +281,7 @@
             .slice(0, 3)
             .map(
               (a, i) =>
-                `<button data-choice="${i}">${icon('megaphone', 18)}<span>${esc(a.title)}<small>${format(a.date)} · ${a.time}</small></span></button>`,
+                `<button data-choice="${i}">${icon('megaphone', 18)}<span>${esc(a.title)}<small>${format(a.date)} · ${esc(a.time)}</small></span></button>`,
             )
             .join('')
         );
@@ -346,19 +357,19 @@
   let filter = '';
   function drawBulletin() {
     const list = R.main.querySelector('.bulletin');
-    const visible = announcements.filter((a) => !filter || a.owner === filter);
+    const visible = announcements.filter(a=>audienceMatches(a,filter));
     list.innerHTML = visible
       .map(
         (a) => `<button class="notice">
  <span class="date-tile">${format(a.date, { month: 'short' })}<b>${a.date.slice(-2)}</b></span>
  <span class="notice-copy"><strong>${esc(a.title)}</strong>
  <span class="notice-text">${esc(a.text)}</span>
- <span class="meta">${icon('clock-3', 14)} ${a.time} <i></i> ${icon('user', 15)} ${team(a.owner)}</span></span>
+ <span class="meta">${icon('clock-3', 14)} ${esc(a.time)} <i></i> ${icon('user',15)} ${esc(audienceLabel(a))}${a.sender?' · '+esc(a.sender):''}</span></span>
  </button>`,
       )
       .join('');
     if (!visible.length) {
-      list.innerHTML = '<p class="nothing">No announcements for this focal person.</p>';
+      list.innerHTML = '<p class="nothing">No announcements for this component project.</p>';
       return;
     }
     Array.from(list.children).forEach((btn, i) => (btn.onclick = () => announcementDetail(visible[i])));
@@ -388,19 +399,19 @@
  <section class="overview" aria-label="Overview">${stats
    .map(
      ([key, count, label]) => `
- <a href="#${key}" class="panel metric"><span class="metric-icon">${icon(pages[key][1], 28)}</span><span><b>${count}</b>${label}</span>${icon('arrow-up-right', 19)}</a>`,
+ <${R.user?'a href="#'+key+'"':'div'} class="panel metric"><span class="metric-icon">${icon(pages[key][1],28)}</span><span><b>${count}</b>${label}</span>${R.user?icon('arrow-up-right',19):''}</${R.user?'a':'div'}>`,
    )
    .join('')}</section>
  <div class="home-columns">
  <section class="panel news">
  <div class="block-title"><h2>${icon('megaphone', 23)} Announcements</h2>
- <div class="filters"><button class="month-btn" title="Filter this month by focal person">${icon('list-filter', 16)} <span>${filter ? team(filter) : month}</span>${icon('chevron-down', 15)}</button></div></div>
- ${R.user ? `<button class="new-notice">${icon('plus', 16)} New announcement</button>` : ''}
+ <div class="filters"><button class="month-btn" title="Filter this month by component project">${icon('list-filter', 16)} <span>${filter ? team(filter) : month}</span>${icon('chevron-down', 15)}</button></div></div>
+ ${R.user ? `<button class="new-notice">${icon('plus',16)} ${R.isAdmin()?'Announcement distributor':'New announcement'}</button>` : ''}
  <div class="bulletin"></div></section>
  <section class="panel schedule">
  <div class="block-title"><h2>${icon('calendar-days', 22)} This Week</h2><span>${range}</span></div>
  <div class="agenda">${
-   week
+   !R.user?`<p class="nothing">${upcoming.length} upcoming activities this week. Sign in to view the activity calendar.</p>`:week
      .map(
        (e) => `
  <button class="agenda-row ${e.type} ${e.date === R.dateKey(today) ? 'today' : ''}">
@@ -410,21 +421,16 @@
      )
      .join('') || '<p class="nothing">No activities scheduled this week.</p>'
  }</div>
- <a href="#activities" class="full-calendar">View full calendar ${icon('arrow-right', 16)}</a>
+ ${R.user?`<a href="#activities" class="full-calendar">View full calendar ${icon('arrow-right',16)}</a>`:''}
  </section></div>`;
     drawBulletin();
-    if (R.user) R.main.querySelector('.new-notice').onclick = () => compose();
+    if (R.user) R.main.querySelector('.new-notice').onclick = () => R.isAdmin()?R.go('announcements'):compose();
     const filterButton = R.main.querySelector('.month-btn');
     menu(
       filterButton,
       () =>
         `<h3>${month}</h3>` +
-        [{ id: '', name: 'All focal persons' }, ...R.users.slice(1)]
-          .map(
-            (u) =>
-              `<button data-choice="${u.id}">${u.name} ${u.id === filter ? icon('check', 16) : ''}</button>`,
-          )
-          .join(''),
+        `<button data-choice="">All component projects ${!filter?icon('check',16):''}</button>`+R.announcementGroups.map(([group,units])=>`<h3 class="announcement-filter-heading">${esc(group)}</h3>`+units.map(u=>`<button data-choice="${esc(u.id)}">${esc(u.name)} ${u.id===filter?icon('check',16):''}</button>`).join('')).join(''),
       (choice) => {
         filter = choice;
         filterButton.querySelector('span').textContent = filter ? team(filter) : month;
@@ -444,7 +450,7 @@
   };
   for(const [page,[title,description]] of Object.entries(contexts)){
     const view=R.views[page];
-    R.views[page]=(...args)=>{const result=view(...args);R.main.insertAdjacentHTML('afterbegin',`<aside class="module-banner" aria-label="${esc(pages[page][0])} workspace context"><span class="module-symbol">${icon(pages[page][1],23)}</span><div><span class="module-kicker">RAISE Region X · ${esc(pages[page][0])}</span><strong>${esc(title)}</strong><p>${esc(description)}</p></div><a href="#requests" class="btn">Data workspace ${icon('chevron-right',15)}</a></aside>`);return result};
+    R.views[page]=(...args)=>{const result=view(...args);R.main.insertAdjacentHTML('afterbegin',`<aside class="module-banner" aria-label="${esc(pages[page][0])} workspace context"><span class="module-symbol">${icon(pages[page][1],23)}</span><div><span class="module-kicker">RAISE Region X · ${esc(pages[page][0])}</span><strong>${esc(title)}</strong><p>${esc(description)}</p></div>${R.user?`<a href="#requests" class="btn">Data workspace ${icon('chevron-right',15)}</a>`:''} </aside>`);return result};
   }
   R.save();
   R.render();
