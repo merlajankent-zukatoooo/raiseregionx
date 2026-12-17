@@ -11,3 +11,13 @@ Official instructions:
 - https://developers.cloudflare.com/pages/configuration/custom-domains/
 - https://developers.cloudflare.com/bots/get-started/bot-fight-mode/
 - https://developers.cloudflare.com/pages/how-to/redirect-to-custom-domain/
+
+## Hardened build and verification
+
+The existing output setting remains `dist-cloudflare`. The build stages an explicit allowlist of public application assets and checks JavaScript syntax before copying them. Root robots.txt and _headers are included; the deploy templates are retained. These crawler instructions and response headers are not a bot firewall. No application modules, permissions or records were changed.
+
+Before enabling zone-wide Bot Fight Mode or Block AI Bots on an institutional domain, obtain approval for the impact on other services. Protect preview deployments with Cloudflare Access and redirect the production pages.dev hostname to the protected custom hostname once tested. Verify the headers, guest and signed-in workflows, mobile layouts, Google Apps Script connections, exports and bot security events.
+
+Back up local records and IndexedDB scanned documents separately before moving to a new origin. The scoreboard JSON and CSV exports do not cover every module. Keep the old GitHub Pages site until migration and reconciliation are verified; seek separate approval before retiring it. Public GitHub source remains accessible. Do not store credentials or private backups in the repository. Real authentication, shared storage and server-enforced roles remain separate production requirements.
+
+Official header configuration: https://developers.cloudflare.com/pages/configuration/headers/
