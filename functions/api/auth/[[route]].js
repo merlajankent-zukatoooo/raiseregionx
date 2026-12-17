@@ -65,7 +65,7 @@ async function callback(req,e,o,url){
  if(![state,verifier,nonce].every(x=>typeof x==='string'&&tokenOK(x))||url.searchParams.get('state')!==state||!url.searchParams.get('code'))return fail('cancelled');
  try{
   const res=await fetch('https://oauth2.googleapis.com/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({code:url.searchParams.get('code'),client_id:e.GOOGLE_CLIENT_ID,client_secret:e.GOOGLE_CLIENT_SECRET,redirect_uri:o+'/api/auth/callback',grant_type:'authorization_code',code_verifier:verifier}),signal:AbortSignal.timeout(15000)});
-  if(!res.ok)return fail('failed');const id=await verifyGoogle((await res.json()).id_token,e,nonce),a=await accountFor(e,id);if(!a)return fail('not-assigned');
+  if(!res.ok)return fail('failed');const id=await verifyGoogle((await res.json()).id_token,e,nonce),a=await accountFor(e,id);if(!a){const old=cookie(req,SESSION);if(tokenOK(old))await run(e.AUTH_DB,'DELETE FROM auth_sessions WHERE token_hash=?',await digest(old));return redirect(o+'/?login=not-assigned',[clear,setCookie(SESSION,'',0)])}
   const secret=random(),old=cookie(req,SESSION);await run(e.AUTH_DB,'DELETE FROM auth_sessions WHERE expires<=?',now());
   if(tokenOK(old))await run(e.AUTH_DB,'DELETE FROM auth_sessions WHERE token_hash=?',await digest(old));
   await run(e.AUTH_DB,'INSERT INTO auth_sessions (token_hash,email,subject,revision,expires) VALUES (?,?,?,?,?)',await digest(secret),id.email,id.sub,a.revision,now()+TTL);
@@ -92,13 +92,13 @@ export async function onRequest({request:req,env:e}){
  const url=new URL(req.url),o=url.origin,p=url.pathname.replace(/\/$/,'');
  if(!configured(e,o))return reply({ok:false,error:'Google authentication setup incomplete'},503);
  try{
-  if(p==='/api/auth/login'&&req.method==='GET')return login(e,o);
-  if(p==='/api/auth/callback'&&req.method==='GET')return callback(req,e,o,url);
+  if(p==='/api/auth/login'&&req.method==='GET')return await login(e,o);
+  if(p==='/api/auth/callback'&&req.method==='GET')return await callback(req,e,o,url);
   if(p==='/api/auth/session'&&req.method==='GET'){const a=await current(req,e);return reply({ok:true,user:a?publicAccount(a):null})}
   if(p==='/api/auth/logout'&&req.method==='POST'){
    if(req.headers.get('Origin')!==o)return reply({ok:false,error:'Invalid origin'},403);const s=cookie(req,SESSION);if(tokenOK(s))await run(e.AUTH_DB,'DELETE FROM auth_sessions WHERE token_hash=?',await digest(s));return reply({ok:true},200,[setCookie(SESSION,'',0),setCookie(FLOW,'',0)]);
   }
-  if(p==='/api/auth/accounts')return manage(req,e,await current(req,e));
+  if(p==='/api/auth/accounts')return await manage(req,e,await current(req,e));
   return reply({ok:false,error:'Not found'},404);
  }catch{return reply({ok:false,error:'Authentication service unavailable'},503)}
 }
